@@ -1,42 +1,42 @@
 /** @type {import('tailwindcss').Config} */
-module.exports = {
+export default {
+  darkMode: 'class',
   content: [
-    "./app/**/*.{js,jsx}",
-    "./pages/**/*.{js,jsx}",
-    "./components/**/*.{js,jsx}",
+    "./index.html",
+    "./src/**/*.{js,jsx,ts,tsx}",
   ],
   theme: {
     extend: {
       colors: {
         forest: {
-          DEFAULT: '#145A46',
-          dark: '#0E3F31',
-          light: '#1B735A',
+          DEFAULT: '#1E1B4B', // Royal Deep Cosmic Indigo
+          dark: '#0F0C24',    // Midnight Obsidian
+          light: '#312E81',   // Rich Slate Indigo
         },
         emerald: {
-          DEFAULT: '#19A77A',
-          hover: '#158C66',
-          light: '#2CD9A1',
+          DEFAULT: '#7C3AED', // Royal Amethyst / Electric Violet Primary
+          hover: '#6D28D9',   // Deep Violet
+          light: '#A78BFA',   // Luminous Lilac Accent
         },
         ivory: {
-          DEFAULT: '#F8F5EF',
-          dark: '#EFECE5',
-          light: '#FDFCFA',
+          DEFAULT: '#F8FAFC', // Slate-50 Clean Canvas
+          dark: '#F1F5F9',    // Slate-100
+          light: '#FFFFFF',   // Pure White
         },
         charcoal: {
-          DEFAULT: '#252B29',
-          light: '#3C4542',
-          muted: '#636F6B',
+          DEFAULT: '#0F172A', // Slate-900 High Contrast
+          light: '#334155',   // Slate-700
+          muted: '#64748B',   // Slate-500
         },
         sage: {
-          DEFAULT: '#DDEBE3',
-          light: '#EEF5F1',
-          dark: '#C4DBD0',
+          DEFAULT: '#E2E8F0', // Slate-200 border
+          light: '#F5F3FF',   // Soft Violet Ice tint
+          dark: '#DDD6FE',    // Violet border tint
         },
         gold: {
-          DEFAULT: '#C9A96E',
-          light: '#DFC79B',
-          dark: '#A68448',
+          DEFAULT: '#F59E0B', // Cyber Amber / Gold Accent
+          light: '#FBBF24',   // Light Amber
+          dark: '#D97706',    // Dark Amber
         },
       },
       fontFamily: {
@@ -44,10 +44,10 @@ module.exports = {
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
       },
       boxShadow: {
-        'card': '0 4px 20px -2px rgba(20, 90, 70, 0.05), 0 2px 6px -1px rgba(0, 0, 0, 0.03)',
-        'card-hover': '0 12px 30px -4px rgba(20, 90, 70, 0.12), 0 4px 10px -2px rgba(0, 0, 0, 0.05)',
-        'emerald-glow': '0 0 20px -3px rgba(25, 167, 122, 0.35)',
-        'gold-glow': '0 0 20px -3px rgba(201, 169, 110, 0.35)',
+        'card': '0 4px 20px -2px rgba(124, 58, 237, 0.05), 0 2px 6px -1px rgba(0, 0, 0, 0.03)',
+        'card-hover': '0 12px 30px -4px rgba(124, 58, 237, 0.16), 0 4px 10px -2px rgba(0, 0, 0, 0.05)',
+        'emerald-glow': '0 0 20px -3px rgba(139, 92, 246, 0.55)',
+        'gold-glow': '0 0 20px -3px rgba(245, 158, 11, 0.45)',
       },
     },
   },

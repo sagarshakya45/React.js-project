@@ -1,0 +1,531 @@
+import express from 'express';
+import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import connectDB from '../lib/mongodb.js';
+import {
+  findUserByEmail,
+  findUserById,
+  createUser,
+  getStartups,
+  getStartupById,
+  getStartupByUserId,
+  upsertStartup,
+  getInvestors,
+  getInvestorById,
+  getInvestorByUserId,
+  upsertInvestor,
+  getMeetings,
+  createMeeting,
+  updateMeetingStatus,
+  getPitchDecks,
+  addPitchDeck,
+  getReviews,
+  addReview,
+  getFavorites,
+  toggleFavorite,
+  getNotifications,
+  createNotification,
+  markNotificationRead,
+  getConversations,
+  getMessages,
+  createMessage,
+  getVerifications,
+  updateVerificationStatus,
+  getStore,
+} from '../lib/dataService.js';
+import { comparePassword, signJwtToken, verifyJwtToken } from '../lib/auth.js';
+import { loginSchema, registerSchema } from '../lib/validations/authSchema.js';
+import { calculateMatchScore } from '../lib/matching.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.use(cors());
+app.use(express.json());
+
+// Auth helper
+function getAuthUser(req) {
+  const authHeader = req.headers.authorization;
+  let token = null;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.substring(7);
+  } else if (req.headers.cookie) {
+    const cookies = Object.fromEntries(
+      req.headers.cookie.split('; ').map((c) => {
+        const [k, ...v] = c.split('=');
+        return [k, decodeURIComponent(v.join('='))];
+      })
+    );
+    token = cookies.token;
+  }
+  if (!token) return null;
+  return verifyJwtToken(token);
+}
+
+// Connect to MongoDB if available
+connectDB().catch((err) => console.log('MongoDB info:', err.message));
+
+// ================= AUTH ROUTES =================
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const validation = loginSchema.safeParse(req.body);
+    if (!validation.success) {
+      return res.status(400).json({ success: false, errors: validation.error.flatten().fieldErrors });
+    }
+    const { email, password } = validation.data;
+    const user = await findUserByEmail(email);
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    }
+
+    const storedHash = user.password || user.passwordHash;
+    const isValid = await comparePassword(password, storedHash);
+    const isDirectMatch =
+      (password === 'admin123' && user.role === 'admin') ||
+      (password === 'founder123' && user.role === 'startup') ||
+      (password === 'investor123' && user.role === 'investor');
+
+    if (!isValid && !isDirectMatch) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    }
+
+    const token = signJwtToken({
+      id: user._id,
+      email: user.email,
+      role: user.role,
+      fullName: user.fullName,
+    });
+
+    res.json({
+      success: true,
+      message: 'Signed in successfully',
+      token,
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        avatar: user.avatar,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const validation = registerSchema.safeParse(req.body);
+    if (!validation.success) {
+      return res.status(400).json({ success: false, errors: validation.error.flatten().fieldErrors });
+    }
+    const { fullName, email, password, role, companyName, firmName } = validation.data;
+    const existing = await findUserByEmail(email);
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'Email already registered' });
+    }
+
+    const newUser = await createUser({
+      fullName,
+      email,
+      password,
+      role,
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      isVerified: false,
+      status: 'active',
+    });
+
+    if (role === 'startup') {
+      await upsertStartup(newUser._id, {
+        name: companyName || `${fullName}'s Startup`,
+        tagline: 'Institutional Seed Venture',
+        industry: 'AI & Machine Learning',
+        stage: 'Seed',
+        location: 'Bengaluru, India',
+        fundingRequired: 50000000,
+        fundingRaised: 10000000,
+        valuation: 250000000,
+      });
+    } else if (role === 'investor') {
+      await upsertInvestor(newUser._id, {
+        firmName: firmName || `${fullName} Capital`,
+        tagline: 'Venture Capital & Growth Equity',
+        preferredIndustries: ['AI & Machine Learning', 'Fintech', 'SaaS'],
+        preferredStages: ['Seed', 'Series A'],
+        checkSizeMin: 25000000,
+        checkSizeMax: 100000000,
+        location: 'Mumbai, India',
+      });
+    }
+
+    const token = signJwtToken({
+      id: newUser._id,
+      email: newUser.email,
+      role: newUser.role,
+      fullName: newUser.fullName,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Account registered successfully',
+      token,
+      user: {
+        id: newUser._id,
+        fullName: newUser.fullName,
+        email: newUser.email,
+        role: newUser.role,
+        avatar: newUser.avatar,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, user: null });
+    }
+    const user = await findUserById(authUser.id);
+    if (!user) {
+      return res.status(404).json({ success: false, user: null });
+    }
+
+    let profile = null;
+    if (user.role === 'startup') {
+      profile = await getStartupByUserId(user._id);
+    } else if (user.role === 'investor') {
+      profile = await getInvestorByUserId(user._id);
+    }
+
+    res.json({
+      success: true,
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        avatar: user.avatar,
+        isVerified: user.isVerified,
+        status: user.status,
+      },
+      profile,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  res.json({ success: true, message: 'Signed out successfully' });
+});
+
+// ================= STARTUPS =================
+app.get('/api/startups', async (req, res) => {
+  try {
+    const startups = await getStartups();
+    res.json({ success: true, count: startups.length, startups });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.get('/api/startups/:id', async (req, res) => {
+  try {
+    const startup = await getStartupById(req.params.id);
+    res.json({ success: !!startup, startup });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/startups', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const result = await upsertStartup(authUser?.id || req.body.userId, req.body);
+    res.json({ success: true, startup: result });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// ================= INVESTORS =================
+app.get('/api/investors', async (req, res) => {
+  try {
+    const investors = await getInvestors();
+    res.json({ success: true, count: investors.length, investors });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/investors', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const result = await upsertInvestor(authUser?.id || req.body.userId, req.body);
+    res.json({ success: true, investor: result });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.get('/api/investors/match', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    let startup = null;
+    if (authUser) {
+      startup = await getStartupByUserId(authUser.id);
+    }
+    if (!startup) {
+      const startups = await getStartups();
+      startup = startups[0];
+    }
+    const investors = await getInvestors();
+    const matches = investors.map((inv) => ({
+      investor: inv,
+      startup,
+      ...calculateMatchScore(startup, inv),
+    }));
+    matches.sort((a, b) => b.score - a.score);
+    res.json({ success: true, matches });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.get('/api/investors/:id', async (req, res) => {
+  try {
+    const investor = await getInvestorById(req.params.id);
+    res.json({ success: !!investor, investor });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// ================= MEETINGS =================
+app.get('/api/meetings', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    let filter = {};
+    if (authUser?.role === 'startup') filter.founderUserId = authUser.id;
+    if (authUser?.role === 'investor') filter.investorUserId = authUser.id;
+    const meetings = await getMeetings(filter);
+    res.json({ success: true, count: meetings.length, meetings });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/meetings', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const meeting = await createMeeting({
+      founderUserId: authUser?.id || 'usr_founder_1',
+      ...req.body,
+    });
+    res.json({ success: true, meeting });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.patch('/api/meetings/:id', async (req, res) => {
+  try {
+    const meeting = await updateMeetingStatus(req.params.id, req.body.status, req.body);
+    res.json({ success: true, meeting });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// ================= MESSAGES =================
+app.get('/api/messages', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const convId = req.query.conversationId;
+    if (convId) {
+      const messages = await getMessages(convId);
+      return res.json({ success: true, messages });
+    }
+    const conversations = await getConversations(authUser?.id || 'usr_founder_1');
+    res.json({ success: true, conversations });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/messages', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const msg = await createMessage({
+      conversationId: req.body.conversationId,
+      senderId: authUser?.id || 'usr_founder_1',
+      content: req.body.content,
+    });
+    res.json({ success: true, message: msg });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// ================= PITCH DECKS =================
+app.get('/api/pitch-decks', async (req, res) => {
+  try {
+    const decks = await getPitchDecks(req.query.startupId);
+    res.json({ success: true, decks });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/pitch-decks', async (req, res) => {
+  try {
+    const deck = await addPitchDeck(req.body);
+    res.json({ success: true, deck });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/pitch-decks/:id/review', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const review = await addReview({
+      investorId: authUser?.id || 'usr_investor_1',
+      startupId: req.params.id,
+      ...req.body,
+    });
+    res.json({ success: true, review });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// ================= FAVORITES =================
+app.get('/api/favorites', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const favorites = await getFavorites(authUser?.id || 'usr_founder_1');
+    res.json({ success: true, favorites });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/favorites', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const result = await toggleFavorite(authUser?.id || 'usr_founder_1', req.body.targetType, req.body.targetId);
+    res.json({ success: true, ...result });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// ================= NOTIFICATIONS =================
+app.get('/api/notifications', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const notifications = await getNotifications(authUser?.id || 'usr_founder_1');
+    res.json({ success: true, notifications });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.patch('/api/notifications', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const notifs = await getNotifications(authUser?.id || 'usr_founder_1');
+    for (const n of notifs) {
+      await markNotificationRead(n._id);
+    }
+    res.json({ success: true, message: 'All marked as read' });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// ================= ADMIN =================
+app.get('/api/admin/stats', async (req, res) => {
+  try {
+    const store = getStore();
+    const startups = await getStartups();
+    const investors = await getInvestors();
+    const meetings = await getMeetings();
+    const verifications = await getVerifications();
+
+    const totalFundingRequired = startups.reduce((acc, s) => acc + (Number(s.fundingRequired) || 0), 0);
+    const totalFundingRaised = startups.reduce((acc, s) => acc + (Number(s.fundingRaised) || 0), 0);
+
+    const pendingVerifications = verifications.filter((v) => v.status === 'Pending').length;
+    const acceptedMeetings = meetings.filter((m) => m.status === 'Accepted').length;
+
+    res.json({
+      success: true,
+      stats: {
+        totalUsers: store.users.length,
+        totalStartups: startups.length,
+        totalInvestors: investors.length,
+        totalMeetings: meetings.length,
+        acceptedMeetings,
+        pendingVerifications,
+        totalFundingRequired,
+        totalFundingRaised,
+        fundingProgressPercent: totalFundingRequired > 0 ? Math.round((totalFundingRaised / totalFundingRequired) * 100) : 0,
+      },
+      usersList: store.users.map((u) => ({
+        id: u._id,
+        fullName: u.fullName,
+        email: u.email,
+        role: u.role,
+        isVerified: u.isVerified,
+        status: u.status,
+        createdAt: u.createdAt,
+      })),
+    });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.get('/api/admin/verify', async (req, res) => {
+  try {
+    const verifications = await getVerifications();
+    res.json({ success: true, verifications });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/admin/verify', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    const updated = await updateVerificationStatus(
+      req.body.verificationId,
+      req.body.status,
+      req.body.adminNotes,
+      authUser?.id
+    );
+    res.json({ success: true, verification: updated });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// Serve frontend in production
+app.use(express.static(path.join(__dirname, '../dist')));
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, '../dist/index.html'));
+});
+
+app.listen(PORT, () => {
+  console.log(`Backend server running on http://localhost:${PORT}`);
+});

@@ -157,7 +157,7 @@ app.post('/api/auth/register', async (req, res) => {
         startupStage: 'Seed',
         location: 'Bengaluru, India',
         fundingRequired: 5000000,
-        fundingRaised: 1000000,
+        fundingRaised: 0,
         currentValuation: 25000000,
         businessModel: 'B2B SaaS',
         teamSize: '5-10',

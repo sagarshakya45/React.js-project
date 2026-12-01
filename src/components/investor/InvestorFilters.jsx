@@ -9,7 +9,10 @@ export default function InvestorFilters({
   filters,
   onChange,
   onReset,
+  mode = 'investor',
 }) {
+  const isStartupMode = mode === 'startup';
+
   const industries = [
     'All',
     'FinTech',
@@ -24,7 +27,9 @@ export default function InvestorFilters({
 
   const stages = ['All', 'Ideation', 'Pre-Seed', 'Seed', 'Series A', 'Series B+'];
 
-  const locations = ['All', 'San Francisco, CA', 'New York, NY', 'Austin, TX', 'Seattle, WA', 'Boston, MA'];
+  const locations = isStartupMode
+    ? ['All', 'Bengaluru, India', 'Mumbai, India', 'San Francisco, CA', 'New York, NY', 'Seattle, WA', 'Austin, TX', 'Boston, MA']
+    : ['All', 'San Francisco, CA', 'New York, NY', 'Austin, TX', 'Seattle, WA', 'Boston, MA', 'Mumbai, India'];
 
   return (
     <div className="bg-white p-5 rounded-2xl border border-sage/60 shadow-sm space-y-4">
@@ -44,7 +49,7 @@ export default function InvestorFilters({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Input
-          placeholder="Search partner or firm..."
+          placeholder={isStartupMode ? 'Search startup or founder...' : 'Search partner or firm...'}
           value={filters.search}
           onChange={(e) => onChange('search', e.target.value)}
           icon={Search}

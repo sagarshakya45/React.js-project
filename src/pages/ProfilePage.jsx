@@ -43,8 +43,9 @@ export default function ProfilePage() {
     startupStage: 'Seed',
     businessModel: 'B2B SaaS',
     targetAudience: '',
-    fundingRequired: 1500000,
-    currentValuation: 8500000,
+    fundingRequired: 0,
+    fundingRaised: 0,
+    currentValuation: 0,
   });
 
   // Investor form fields
@@ -95,8 +96,9 @@ export default function ProfilePage() {
                 startupStage: data.profile.startupStage || 'Seed',
                 businessModel: data.profile.businessModel || 'B2B SaaS',
                 targetAudience: data.profile.targetAudience || '',
-                fundingRequired: data.profile.fundingRequired || 1500000,
-                currentValuation: data.profile.currentValuation || 8500000,
+                fundingRequired: Number(data.profile.fundingRequired ?? 0),
+                fundingRaised: Number(data.profile.fundingRaised ?? 0),
+                currentValuation: Number(data.profile.currentValuation ?? 0),
               });
             }
           }
@@ -460,6 +462,14 @@ export default function ProfilePage() {
                   type="number"
                   value={startupForm.fundingRequired}
                   onChange={(e) => setStartupForm({ ...startupForm, fundingRequired: Number(e.target.value) })}
+                  required
+                />
+
+                <Input
+                  label="Capital Raised So Far (₹ INR)"
+                  type="number"
+                  value={startupForm.fundingRaised}
+                  onChange={(e) => setStartupForm({ ...startupForm, fundingRaised: Number(e.target.value) })}
                   required
                 />
 

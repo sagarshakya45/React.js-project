@@ -169,11 +169,11 @@ export default function InvestorDashboard() {
             <p className="text-xs text-charcoal-muted">Targeted deployment across tech verticals</p>
           </div>
 
-          <IndustryPieChart />
+          <IndustryPieChart startups={data.startups} />
 
           <div className="pt-2 text-center border-t border-sage/40">
             <span className="text-[11px] text-charcoal-muted font-medium">
-              Institutional Capital Allocation Model
+              Live sector mix from current startup pipeline
             </span>
           </div>
         </Card>
@@ -255,7 +255,10 @@ export default function InvestorDashboard() {
           </div>
 
           <div className="space-y-3">
-            {data.startups.slice(0, 3).map((s) => (
+            {[...data.startups]
+              .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+              .slice(0, 3)
+              .map((s) => (
               <div
                 key={s._id}
                 className="flex items-center justify-between p-3 border rounded-2xl bg-ivory border-sage/60"
@@ -263,7 +266,7 @@ export default function InvestorDashboard() {
                 <div>
                   <h4 className="text-xs font-bold text-charcoal">{s.startupName}</h4>
                   <p className="text-[11px] text-charcoal-muted">
-                    {s.industry} • Ask: {formatINR(s.fundingRequired)}
+                    {s.industry} • Ask: {formatINR(s.fundingRequired)} • Raised: {formatINR(s.fundingRaised || 0)}
                   </p>
                 </div>
                 <Link href={`/compare`}>

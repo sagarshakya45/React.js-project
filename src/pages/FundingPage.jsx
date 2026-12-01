@@ -31,11 +31,11 @@ export default function FundingTrackerPage() {
           const data = await res.json();
           setStartup(
             data.profile || {
-              startupName: 'Zenith AI',
+              startupName: data.user?.fullName ? `${data.user.fullName}'s Venture` : 'Your Startup',
               startupStage: 'Seed',
-              fundingRequired: 1500000,
-              fundingRaised: 950000,
-              currentValuation: 8500000,
+              fundingRequired: 0,
+              fundingRaised: 0,
+              currentValuation: 0,
             }
           );
         }
@@ -49,39 +49,39 @@ export default function FundingTrackerPage() {
     loadData();
   }, []);
 
-  const target = startup?.fundingRequired || 1500000;
-  const secured = startup?.fundingRaised || 950000;
+  const target = Number(startup?.fundingRequired) || 0;
+  const secured = Number(startup?.fundingRaised) || 0;
   const remaining = Math.max(target - secured, 0);
-  const progressPercent = Math.min(Math.round((secured / target) * 100), 100);
+  const progressPercent = target > 0 ? Math.min(Math.round((secured / target) * 100), 100) : 0;
 
   const milestones = [
     {
-      title: 'Angel Syndicate Kickoff & Term Sheet',
-      amount: '₹2.52 Cr',
-      status: 'Completed',
-      date: 'Aug 2026',
-      notes: 'Executed lead SAFE notes with initial strategic advisors and angels.',
+      title: 'Round Opened',
+      amount: formatINR(0),
+      status: secured > 0 || target > 0 ? 'Completed' : 'Pending',
+      date: 'Start',
+      notes: 'Fundraising round initialized against your target ask.',
     },
     {
-      title: 'Institutional Lead Commitment',
-      amount: '₹5.46 Cr',
-      status: 'Completed',
-      date: 'Oct 2026',
-      notes: 'Capital Partners signed lead investor commitment with 1 board seat.',
+      title: 'Early Capital Secured',
+      amount: formatINR(Math.round(target * 0.33)),
+      status: progressPercent >= 33 ? 'Completed' : progressPercent > 0 ? 'In Progress' : 'Pending',
+      date: '33% Target',
+      notes: 'First tranche of verified capital against the round.',
     },
     {
-      title: 'Strategic Syndicate Tranche (Current)',
-      amount: '₹2.94 Cr',
-      status: 'In Progress',
-      date: 'Nov 2026',
-      notes: 'Finalizing co-investor participation from enterprise fintech syndicates.',
+      title: 'Majority Round Progress',
+      amount: formatINR(Math.round(target * 0.66)),
+      status: progressPercent >= 66 ? 'Completed' : progressPercent >= 33 ? 'In Progress' : 'Pending',
+      date: '66% Target',
+      notes: 'Majority of round allocation closed or in soft commit.',
     },
     {
-      title: 'Round Close & Regulatory Filings',
-      amount: '₹1.68 Cr',
-      status: 'Pending',
-      date: 'Dec 2026',
-      notes: 'Final closing wire transfers and compliance lodgement.',
+      title: 'Full Round Close',
+      amount: formatINR(target),
+      status: progressPercent >= 100 ? 'Completed' : progressPercent >= 66 ? 'In Progress' : 'Pending',
+      date: '100% Target',
+      notes: 'Target ask fully secured and ready for closing filings.',
     },
   ];
 
@@ -124,7 +124,7 @@ export default function FundingTrackerPage() {
               {formatINR(target)}
             </p>
             <p className="text-xs text-charcoal-muted mt-2">
-              Based on Pre-Money Valuation of {formatINR(startup?.currentValuation || 8500000)}
+              Based on Pre-Money Valuation of {formatINR(startup?.currentValuation || 0)}
             </p>
           </Card>
 

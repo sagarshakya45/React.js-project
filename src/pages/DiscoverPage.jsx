@@ -3,75 +3,98 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Compass,
-  Search,
-  Filter,
   Sparkles,
-  Bookmark,
-  Calendar,
-  Building2,
-  IndianRupee,
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
 } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import InvestorCard from '@/components/investor/InvestorCard';
 import InvestorFilters from '@/components/investor/InvestorFilters';
+import StartupCard from '@/components/startup/StartupCard';
 import BookingModal from '@/components/meetings/BookingModal';
-import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 
 export default function DiscoverPage() {
   const router = useRouter();
+  const [role, setRole] = useState(null);
   const [investors, setInvestors] = useState([]);
+  const [startups, setStartups] = useState([]);
   const [matchesMap, setMatchesMap] = useState({});
   const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Filters state
   const [filters, setFilters] = useState({
     search: '',
     industry: 'All',
     stage: 'All',
     location: 'All',
-    sortBy: 'match', // 'match' | 'checkSize' | 'name'
+    sortBy: 'recent',
   });
 
-  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
 
-  // Booking modal state
   const [selectedInvestorForBooking, setSelectedInvestorForBooking] = useState(null);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
 
+  const isInvestorView = role === 'investor' || role === 'admin';
+
   const loadData = async () => {
     try {
-      const [invRes, matchRes, favRes] = await Promise.all([
-        fetch('/api/investors'),
-        fetch('/api/investors/match'),
-        fetch('/api/favorites'),
-      ]);
+      const meRes = await fetch('/api/auth/me');
+      const me = meRes.ok ? await meRes.json() : {};
+      const userRole = me.user?.role || 'startup';
+      setRole(userRole);
 
-      const invData = invRes.ok ? await invRes.json() : { investors: [] };
-      const matchData = matchRes.ok ? await matchRes.json() : { matches: [] };
-      const favData = favRes.ok ? await favRes.json() : { favorites: [] };
+      const showStartups = userRole === 'investor' || userRole === 'admin';
 
-      setInvestors(invData.investors || []);
+      if (showStartups) {
+        const [stpRes, favRes] = await Promise.all([
+          fetch('/api/startups'),
+          fetch('/api/favorites'),
+        ]);
+        const stpData = stpRes.ok ? await stpRes.json() : { startups: [] };
+        const favData = favRes.ok ? await favRes.json() : { favorites: [] };
 
-      const mMap = {};
-      (matchData.matches || []).forEach((m) => {
-        mMap[m.investor._id] = m;
-      });
-      setMatchesMap(mMap);
+        const sorted = [...(stpData.startups || [])].sort((a, b) => {
+          const dateA = new Date(a.createdAt || 0).getTime();
+          const dateB = new Date(b.createdAt || 0).getTime();
+          return dateB - dateA;
+        });
+        setStartups(sorted);
+        setFavorites(
+          (favData.favorites || [])
+            .filter((f) => f.targetType === 'startup')
+            .map((f) => f.targetId.toString())
+        );
+        setFilters((prev) => ({ ...prev, sortBy: 'recent' }));
+      } else {
+        const [invRes, matchRes, favRes] = await Promise.all([
+          fetch('/api/investors'),
+          fetch('/api/investors/match'),
+          fetch('/api/favorites'),
+        ]);
 
-      setFavorites(
-        (favData.favorites || [])
-          .filter((f) => f.targetType === 'investor')
-          .map((f) => f.targetId.toString())
-      );
+        const invData = invRes.ok ? await invRes.json() : { investors: [] };
+        const matchData = matchRes.ok ? await matchRes.json() : { matches: [] };
+        const favData = favRes.ok ? await favRes.json() : { favorites: [] };
+
+        setInvestors(invData.investors || []);
+
+        const mMap = {};
+        (matchData.matches || []).forEach((m) => {
+          mMap[m.investor._id] = m;
+        });
+        setMatchesMap(mMap);
+
+        setFavorites(
+          (favData.favorites || [])
+            .filter((f) => f.targetType === 'investor')
+            .map((f) => f.targetId.toString())
+        );
+        setFilters((prev) => ({ ...prev, sortBy: 'match' }));
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -94,26 +117,23 @@ export default function DiscoverPage() {
       industry: 'All',
       stage: 'All',
       location: 'All',
-      sortBy: 'match',
+      sortBy: isInvestorView ? 'recent' : 'match',
     });
     setCurrentPage(1);
   };
 
-  const handleToggleFavorite = async (investorId) => {
+  const handleToggleFavorite = async (targetId, targetType) => {
     try {
       const res = await fetch('/api/favorites', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          targetType: 'investor',
-          targetId: investorId,
-        }),
+        body: JSON.stringify({ targetType, targetId }),
       });
       if (res.ok) {
         setFavorites((prev) =>
-          prev.includes(investorId)
-            ? prev.filter((id) => id !== investorId)
-            : [...prev, investorId]
+          prev.includes(targetId)
+            ? prev.filter((id) => id !== targetId)
+            : [...prev, targetId]
         );
       }
     } catch (e) {
@@ -126,14 +146,16 @@ export default function DiscoverPage() {
     setBookingModalOpen(true);
   };
 
-  const handleOpenMessage = async (investor) => {
+  const handleOpenMessage = async (recipientUserId, name) => {
     try {
       const res = await fetch('/api/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          recipientId: investor.userId,
-          content: `Hello ${investor.fullName}, I am interested in connecting regarding our pitch materials.`,
+          recipientId: recipientUserId,
+          content: isInvestorView
+            ? `Hello ${name}, I reviewed your startup profile and would like to connect.`
+            : `Hello ${name}, I am interested in connecting regarding our pitch materials.`,
         }),
       });
       if (res.ok) {
@@ -147,7 +169,6 @@ export default function DiscoverPage() {
     }
   };
 
-  // Filter & Sort
   const filteredInvestors = investors
     .filter((inv) => {
       if (filters.search) {
@@ -181,33 +202,78 @@ export default function DiscoverPage() {
         const scoreA = matchesMap[a._id]?.matchPercentage || 0;
         const scoreB = matchesMap[b._id]?.matchPercentage || 0;
         return scoreB - scoreA;
-      } else if (filters.sortBy === 'checkSize') {
-        return b.checkSizeMax - a.checkSizeMax;
-      } else {
-        return a.fullName.localeCompare(b.fullName);
       }
+      if (filters.sortBy === 'checkSize') {
+        return (b.checkSizeMax || 0) - (a.checkSizeMax || 0);
+      }
+      return (a.fullName || '').localeCompare(b.fullName || '');
     });
 
-  // Pagination
-  const totalPages = Math.ceil(filteredInvestors.length / itemsPerPage) || 1;
-  const paginatedInvestors = filteredInvestors.slice(
+  const filteredStartups = startups
+    .filter((s) => {
+      if (filters.search) {
+        const q = filters.search.toLowerCase();
+        const matchName = s.startupName?.toLowerCase().includes(q);
+        const matchFounder = s.founderName?.toLowerCase().includes(q);
+        const matchDesc = s.description?.toLowerCase().includes(q);
+        if (!matchName && !matchFounder && !matchDesc) return false;
+      }
+      if (filters.industry !== 'All') {
+        if (s.industry?.toLowerCase() !== filters.industry.toLowerCase()) return false;
+      }
+      if (filters.stage !== 'All') {
+        if (s.startupStage?.toLowerCase() !== filters.stage.toLowerCase()) return false;
+      }
+      if (filters.location !== 'All') {
+        if (!s.location?.toLowerCase().includes(filters.location.toLowerCase())) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (filters.sortBy === 'funding') {
+        return (b.fundingRequired || 0) - (a.fundingRequired || 0);
+      }
+      if (filters.sortBy === 'name') {
+        return (a.startupName || '').localeCompare(b.startupName || '');
+      }
+      // Default / recent
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    });
+
+  const activeList = isInvestorView ? filteredStartups : filteredInvestors;
+  const totalPages = Math.ceil(activeList.length / itemsPerPage) || 1;
+  const paginatedList = activeList.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
 
-  if (loading) return <DashboardLayout><LoadingSpinner fullScreen label="Loading investor directory..." /></DashboardLayout>;
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <LoadingSpinner
+          fullScreen
+          label={isInvestorView ? 'Loading startup directory...' : 'Loading investor directory...'}
+        />
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>
       <div className="space-y-8 max-w-7xl mx-auto">
-        {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-sage/60">
           <div>
             <h1 className="text-2xl font-extrabold text-charcoal tracking-tight flex items-center gap-2">
-              <span>Investor Discovery & Weighted Matching</span>
+              <span>
+                {isInvestorView
+                  ? 'Startup Discovery & Pipeline Screening'
+                  : 'Investor Discovery & Weighted Matching'}
+              </span>
             </h1>
             <p className="text-xs text-charcoal-muted mt-1">
-              Screen active angel syndicates, institutional general partners, and verified check writers.
+              {isInvestorView
+                ? 'Browse recently added ventures, filter by sector and stage, and shortlist founders for diligence.'
+                : 'Screen active angel syndicates, institutional general partners, and verified check writers.'}
             </p>
           </div>
 
@@ -218,60 +284,85 @@ export default function DiscoverPage() {
               onChange={(e) => setFilters({ ...filters, sortBy: e.target.value })}
               className="bg-white border border-sage-dark/60 rounded-xl px-3 py-1.5 text-xs font-semibold text-charcoal focus:outline-none focus:border-forest"
             >
-              <option value="match">Match Score (Highest)</option>
-              <option value="checkSize">Ticket Size (₹ Max)</option>
-              <option value="name">Partner Name (A-Z)</option>
+              {isInvestorView ? (
+                <>
+                  <option value="recent">Recently Added</option>
+                  <option value="funding">Funding Ask (₹ Max)</option>
+                  <option value="name">Startup Name (A-Z)</option>
+                </>
+              ) : (
+                <>
+                  <option value="match">Match Score (Highest)</option>
+                  <option value="checkSize">Ticket Size (₹ Max)</option>
+                  <option value="name">Partner Name (A-Z)</option>
+                </>
+              )}
             </select>
           </div>
         </div>
 
-        {/* Filter Bar */}
         <InvestorFilters
           filters={filters}
           onChange={handleFilterChange}
           onReset={handleResetFilters}
+          mode={isInvestorView ? 'startup' : 'investor'}
         />
 
-        {/* Results Header */}
         <div className="flex items-center justify-between text-xs text-charcoal-muted">
           <span>
-            Showing <strong className="text-charcoal">{filteredInvestors.length}</strong> accredited partners
+            Showing <strong className="text-charcoal">{activeList.length}</strong>{' '}
+            {isInvestorView ? 'startups' : 'accredited partners'}
           </span>
           <span className="font-semibold text-forest flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5 text-emerald" />
-            Transparent 0-100 Compatibility Weights Active
+            {isInvestorView ? 'Newest ventures listed first' : 'Transparent 0-100 Compatibility Weights Active'}
           </span>
         </div>
 
-        {/* Investor Cards Grid */}
-        {paginatedInvestors.length === 0 ? (
+        {paginatedList.length === 0 ? (
           <div className="p-16 text-center bg-white rounded-3xl border border-sage/60">
             <Compass className="w-10 h-10 text-forest mx-auto mb-2 opacity-50" />
-            <h4 className="text-base font-bold text-charcoal">No investors match your filter query</h4>
+            <h4 className="text-base font-bold text-charcoal">
+              {isInvestorView
+                ? 'No startups match your filter query'
+                : 'No investors match your filter query'}
+            </h4>
             <p className="text-xs text-charcoal-muted mt-1 max-w-md mx-auto">
-              Try adjusting your industry sector, location, or check size criteria to explore additional partners.
+              Try adjusting your industry sector, location, or stage criteria to explore additional results.
             </p>
             <Button size="sm" variant="outline" className="mt-4" onClick={handleResetFilters}>
               Reset All Filters
             </Button>
           </div>
+        ) : isInvestorView ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {paginatedList.map((startup) => (
+              <StartupCard
+                key={startup._id}
+                startup={startup}
+                isFavorite={favorites.includes(startup._id.toString())}
+                onToggleFavorite={(id) => handleToggleFavorite(id, 'startup')}
+                onMessage={(s) => handleOpenMessage(s.userId, s.founderName || s.startupName)}
+                onCompare={() => router.push('/compare')}
+              />
+            ))}
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {paginatedInvestors.map((investor) => (
+            {paginatedList.map((investor) => (
               <InvestorCard
                 key={investor._id}
                 investor={investor}
                 matchData={matchesMap[investor._id]}
                 isFavorite={favorites.includes(investor._id.toString())}
-                onToggleFavorite={handleToggleFavorite}
+                onToggleFavorite={(id) => handleToggleFavorite(id, 'investor')}
                 onBookMeeting={handleOpenBooking}
-                onMessage={handleOpenMessage}
+                onMessage={(inv) => handleOpenMessage(inv.userId, inv.fullName)}
               />
             ))}
           </div>
         )}
 
-        {/* Pagination Controls */}
         {totalPages > 1 && (
           <div className="pt-6 border-t border-sage/60 flex items-center justify-between">
             <span className="text-xs text-charcoal-muted">
@@ -301,17 +392,17 @@ export default function DiscoverPage() {
           </div>
         )}
 
-        {/* Booking Request Modal */}
-        <BookingModal
-          isOpen={bookingModalOpen}
-          onClose={() => setBookingModalOpen(false)}
-          investor={selectedInvestorForBooking}
-          onBookingSuccess={() => {
-            router.push('/meetings');
-          }}
-        />
+        {!isInvestorView && (
+          <BookingModal
+            isOpen={bookingModalOpen}
+            onClose={() => setBookingModalOpen(false)}
+            investor={selectedInvestorForBooking}
+            onBookingSuccess={() => {
+              router.push('/meetings');
+            }}
+          />
+        )}
       </div>
     </DashboardLayout>
   );
 }
-

@@ -137,6 +137,9 @@ export default function DiscoverPage() {
         }),
       });
       if (res.ok) {
+        const data = await res.json();
+        router.push(data.conversationId ? `/messages?conversationId=${data.conversationId}` : '/messages');
+      } else {
         router.push('/messages');
       }
     } catch (e) {

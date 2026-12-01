@@ -190,6 +190,7 @@ export default function MeetingsPage() {
           isOpen={bookingOpen}
           onClose={() => setBookingOpen(false)}
           investor={selectedInvestor}
+          investors={investors}
           onBookingSuccess={() => {
             loadMeetings();
           }}

@@ -169,9 +169,9 @@ export default function FundingTrackerPage() {
 
           <div className="flex items-center justify-between text-[11px] text-charcoal-muted pt-1">
             <span>₹0</span>
-            <span>₹42L</span>
-            <span>₹84L</span>
-            <span>₹1.26 Cr (Full Target)</span>
+            <span>{formatINR(Math.round(target * 0.33))}</span>
+            <span>{formatINR(Math.round(target * 0.66))}</span>
+            <span>{formatINR(target)} (Full Target)</span>
           </div>
         </Card>
 

@@ -325,6 +325,36 @@ export default function ProfilePage() {
                   })}
                 </div>
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-charcoal uppercase tracking-wider mb-2">
+                  Preferred Investment Stages
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {stagesList.map((stg) => {
+                    const isSelected = investorForm.preferredStages.includes(stg);
+                    return (
+                      <button
+                        type="button"
+                        key={stg}
+                        onClick={() => {
+                          const updated = isSelected
+                            ? investorForm.preferredStages.filter((s) => s !== stg)
+                            : [...investorForm.preferredStages, stg];
+                          setInvestorForm({ ...investorForm, preferredStages: updated });
+                        }}
+                        className={`text-xs px-3 py-1.5 rounded-xl border transition-all ${
+                          isSelected
+                            ? 'bg-emerald text-white border-emerald shadow-xs'
+                            : 'bg-white text-charcoal border-sage hover:border-emerald'
+                        }`}
+                      >
+                        {stg}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </Card>
 
             <div className="flex justify-end">

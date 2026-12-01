@@ -1,7 +1,7 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Sparkles, User, Mail, Phone, Lock, ArrowRight, AlertCircle, CheckCircle } from 'lucide-react';
 import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
@@ -9,14 +9,22 @@ import Button from '@/components/ui/Button';
 
 export default function RegisterPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialRole = searchParams.get('role');
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
     phone: '',
-    role: 'startup',
+    role: initialRole && ['startup', 'investor', 'admin'].includes(initialRole) ? initialRole : 'startup',
     password: '',
     confirmPassword: '',
   });
+
+  useEffect(() => {
+    if (initialRole && ['startup', 'investor', 'admin'].includes(initialRole)) {
+      setFormData((prev) => ({ ...prev, role: initialRole }));
+    }
+  }, [initialRole]);
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});

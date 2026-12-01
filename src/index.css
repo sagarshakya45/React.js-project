@@ -87,6 +87,14 @@ body {
   background-color: #0A0914 !important;
 }
 
+.dark .bg-ivory-light,
+.dark .bg-ivory\/20,
+.dark .bg-ivory\/30,
+.dark .bg-ivory\/50,
+.dark .bg-ivory\/60 {
+  background-color: #16132E !important;
+}
+
 .dark .bg-ivory\/90,
 .dark .bg-ivory\/80 {
   background-color: rgba(10, 9, 20, 0.88) !important;
@@ -107,8 +115,19 @@ body {
 .dark .border-sage\/60,
 .dark .border-sage\/40,
 .dark .border-sage\/30,
+.dark .border-sage\/70,
+.dark .border-sage\/80,
+.dark .border-sage-dark\/60,
 .dark .border-sage {
   border-color: #28234D !important;
+}
+
+.dark input,
+.dark textarea,
+.dark select {
+  background-color: #16132E;
+  color: #F8FAFC;
+  border-color: #28234D;
 }
 
 .dark .bg-sage-light {

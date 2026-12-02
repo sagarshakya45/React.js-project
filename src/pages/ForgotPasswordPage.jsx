@@ -1,22 +1,29 @@
 'use client';
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Sparkles, Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Sparkles, Mail, Lock, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
+    try {
+      await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, newPassword }),
+      });
       setSent(true);
+    } finally {
       setLoading(false);
-    }, 800);
+    }
   };
 
   return (
@@ -45,9 +52,13 @@ export default function ForgotPasswordPage() {
               <div className="w-12 h-12 rounded-full bg-emerald/20 text-emerald flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
-              <h4 className="text-base font-bold text-charcoal">Recovery Dispatch Sent</h4>
+              <h4 className="text-base font-bold text-charcoal">
+                {newPassword ? 'Password Updated Successfully' : 'Recovery Dispatch Sent'}
+              </h4>
               <p className="text-xs text-charcoal-muted">
-                If an authorized account is registered for <strong className="text-charcoal">{email}</strong>, you will receive single-use authentication instructions.
+                {newPassword
+                  ? <>Your password for <strong className="text-charcoal">{email}</strong> has been reset. You can now sign in with your new credentials.</>
+                  : <>If an authorized account is registered for <strong className="text-charcoal">{email}</strong>, you will receive single-use authentication instructions.</>}
               </p>
               <div className="pt-4">
                 <Link href="/login">
@@ -69,13 +80,23 @@ export default function ForgotPasswordPage() {
                 required
               />
 
+              <Input
+                label="New Password (Optional Direct Reset)"
+                type="password"
+                icon={Lock}
+                placeholder="Minimum 6 characters"
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+
               <Button
                 type="submit"
                 variant="primary"
                 className="w-full shadow-md"
                 isLoading={loading}
               >
-                Send Password Reset Instructions
+                {newPassword ? 'Reset Password & Continue' : 'Send Password Reset Instructions'}
               </Button>
 
               <div className="text-center pt-2">
@@ -94,4 +115,3 @@ export default function ForgotPasswordPage() {
     </div>
   );
 }
-

@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Sparkles, AlertCircle, CheckCircle2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
@@ -10,10 +10,11 @@ export default function BookingModal({
   isOpen,
   onClose,
   investor,
+  investors = [],
   onBookingSuccess,
 }) {
+  const [selectedInvestorId, setSelectedInvestorId] = useState(investor?._id || '');
   const [date, setDate] = useState(() => {
-    // Default to 3 days from now
     const d = new Date();
     d.setDate(d.getDate() + 3);
     return d.toISOString().split('T')[0];
@@ -25,6 +26,19 @@ export default function BookingModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    if (investor?._id) {
+      setSelectedInvestorId(investor._id);
+    } else if (investors.length > 0 && !selectedInvestorId) {
+      setSelectedInvestorId(investors[0]._id);
+    }
+    setError('');
+    setSuccess(false);
+  }, [investor, investors, isOpen]);
+
+  const activeInvestor =
+    investors.find((i) => i._id === selectedInvestorId) || investor;
 
   const timeSlots = [
     '09:00',
@@ -45,7 +59,7 @@ export default function BookingModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!investor) return;
+    if (!activeInvestor) return;
     setLoading(true);
     setError('');
 
@@ -54,7 +68,7 @@ export default function BookingModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          investorId: investor._id,
+          investorId: activeInvestor._id,
           date,
           startTime,
           duration: Number(duration),
@@ -81,14 +95,14 @@ export default function BookingModal({
     }
   };
 
-  if (!investor) return null;
+  if (!activeInvestor) return null;
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title="Request Investor Pitch Meeting"
-      subtitle={`Booking session with ${investor.fullName} (${investor.organization})`}
+      subtitle={`Booking session with ${activeInvestor.fullName} (${activeInvestor.organization})`}
     >
       {success ? (
         <div className="py-8 text-center space-y-3">
@@ -109,15 +123,27 @@ export default function BookingModal({
             </div>
           )}
 
-          <div className="p-3 bg-sage/40 rounded-xl border border-sage flex items-center justify-between text-xs">
-            <div>
-              <p className="font-bold text-forest">{investor.fullName}</p>
-              <p className="text-charcoal-muted">{investor.organization}</p>
+          {investors.length > 1 ? (
+            <Select
+              label="Select Investor Partner"
+              value={activeInvestor._id}
+              onChange={(e) => setSelectedInvestorId(e.target.value)}
+              options={investors.map((inv) => ({
+                value: inv._id,
+                label: `${inv.fullName} — ${inv.organization}`,
+              }))}
+            />
+          ) : (
+            <div className="p-3 bg-sage/40 rounded-xl border border-sage flex items-center justify-between text-xs">
+              <div>
+                <p className="font-bold text-forest">{activeInvestor.fullName}</p>
+                <p className="text-charcoal-muted">{activeInvestor.organization}</p>
+              </div>
+              <span className="text-[11px] font-semibold text-gold-dark bg-white px-2.5 py-1 rounded-lg border border-gold/40">
+                Verified Partner
+              </span>
             </div>
-            <span className="text-[11px] font-semibold text-gold-dark bg-white px-2.5 py-1 rounded-lg border border-gold/40">
-              Verified Partner
-            </span>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
@@ -176,4 +202,3 @@ export default function BookingModal({
     </Modal>
   );
 }
-

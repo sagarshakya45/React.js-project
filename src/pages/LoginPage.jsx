@@ -1,17 +1,30 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Sparkles, Lock, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
+import { getRememberedCredentials } from '@/api/mockService';
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
+  const [hasSavedCreds, setHasSavedCreds] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const remembered = getRememberedCredentials();
+    if (remembered?.email) {
+      setEmail(remembered.email);
+      setPassword(remembered.password || '');
+      setRememberMe(remembered.rememberMe !== false);
+      setHasSavedCreds(true);
+    }
+  }, []);
 
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
@@ -22,7 +35,7 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, rememberMe }),
       });
 
       const data = await res.json();
@@ -87,6 +100,13 @@ export default function LoginPage() {
             </div>
           )}
 
+          {hasSavedCreds && !error && (
+            <div className="p-3 rounded-xl bg-emerald/10 border border-emerald/20 text-xs text-emerald-hover flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Previous login credentials restored for <strong>{email}</strong></span>
+            </div>
+          )}
+
           <form onSubmit={handleLogin} className="space-y-4">
             <Input
               label="Email Address"
@@ -118,6 +138,18 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <label className="inline-flex items-center gap-2 text-xs text-charcoal-muted cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="rounded border-sage-dark text-emerald focus:ring-emerald"
+                />
+                <span>Remember my credentials</span>
+              </label>
             </div>
 
             <Button
@@ -178,4 +210,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

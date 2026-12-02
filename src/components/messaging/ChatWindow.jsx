@@ -37,13 +37,17 @@ export default function ChatWindow({
       {/* Top Bar */}
       <div className="px-6 py-4 border-b border-sage/40 bg-ivory-light flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-forest text-white flex items-center justify-center font-bold text-sm shadow-sm border border-emerald/40">
-            {counterpart.fullName?.charAt(0) || 'U'}
+          <div className="w-10 h-10 rounded-full bg-forest text-white flex items-center justify-center font-bold text-sm shadow-sm border border-emerald/40 overflow-hidden">
+            {counterpart.avatar ? (
+              <img src={counterpart.avatar} alt={counterpart.fullName} className="w-full h-full object-cover" />
+            ) : (
+              counterpart.fullName?.charAt(0) || 'U'
+            )}
           </div>
           <div>
-            <h4 className="text-sm font-bold text-charcoal">{counterpart.fullName}</h4>
+            <h4 className="text-sm font-bold text-charcoal">{counterpart.fullName || 'Venture Partner'}</h4>
             <span className="text-[11px] text-emerald font-semibold uppercase tracking-wider">
-              {counterpart.role}
+              {counterpart.role === 'startup' ? 'Founder' : counterpart.role || 'Partner'}
             </span>
           </div>
         </div>
@@ -64,7 +68,15 @@ export default function ChatWindow({
           </div>
         ) : (
           messages.map((msg) => {
-            const isMe = msg.senderId?.toString() === currentUserId?.toString();
+            const isMe = currentUserId && msg.senderId?.toString() === currentUserId?.toString();
+            const timestamp = msg.createdAt || msg.timestamp;
+            const timeStr =
+              timestamp && !isNaN(new Date(timestamp).getTime())
+                ? new Date(timestamp).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : '';
 
             return (
               <div
@@ -73,14 +85,13 @@ export default function ChatWindow({
               >
                 <div className="flex items-center gap-1.5 mb-1 px-1">
                   <span className="text-[10px] font-semibold text-charcoal-muted">
-                    {msg.senderName}
+                    {isMe ? 'You' : msg.senderName}
                   </span>
-                  <span className="text-[9px] text-charcoal-muted/70">
-                    {new Date(msg.createdAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
+                  {timeStr && (
+                    <span className="text-[9px] text-charcoal-muted/70">
+                      {timeStr}
+                    </span>
+                  )}
                 </div>
 
                 <div
@@ -91,6 +102,11 @@ export default function ChatWindow({
                   }`}
                 >
                   <p>{msg.content}</p>
+                  {isMe && (
+                    <div className="flex justify-end mt-1">
+                      <CheckCheck className="w-3 h-3 text-emerald-light opacity-80" />
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -122,4 +138,3 @@ export default function ChatWindow({
     </div>
   );
 }
-

@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   AreaChart,
   Area,
@@ -8,25 +8,47 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  ReferenceLine,
 } from 'recharts';
 import { formatINR } from '@/lib/currency';
 
-export default function FundingChart({ fundingTarget = 1500000, fundingRaised = 950000 }) {
+function buildMonthlySeries(fundingTarget, fundingRaised) {
+  const target = Math.max(Number(fundingTarget) || 0, 0);
+  const raised = Math.max(Number(fundingRaised) || 0, 0);
+  const now = new Date();
+  const months = [];
+
+  for (let i = 5; i >= 0; i -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push(d.toLocaleString('en-IN', { month: 'short' }));
+  }
+
+  // Linear progress toward actual raised amount; target stays constant.
+  return months.map((month, index) => {
+    const progress = (index + 1) / months.length;
+    const monthRaised = Math.round(raised * progress);
+    const softCommit = Math.min(target, Math.round(monthRaised + (target - raised) * progress * 0.35));
+
+    return {
+      month: index === months.length - 1 ? `${month} (Now)` : month,
+      raised: monthRaised,
+      target,
+      committed: softCommit,
+    };
+  });
+}
+
+export default function FundingChart({ fundingTarget = 0, fundingRaised = 0 }) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Progression milestones
-  const data = [
-    { month: 'Jun', raised: Math.round(fundingRaised * 0.15), committed: Math.round(fundingRaised * 0.25) },
-    { month: 'Jul', raised: Math.round(fundingRaised * 0.35), committed: Math.round(fundingRaised * 0.45) },
-    { month: 'Aug', raised: Math.round(fundingRaised * 0.55), committed: Math.round(fundingRaised * 0.68) },
-    { month: 'Sep', raised: Math.round(fundingRaised * 0.72), committed: Math.round(fundingRaised * 0.85) },
-    { month: 'Oct', raised: Math.round(fundingRaised * 0.88), committed: Math.round(fundingRaised * 0.95) },
-    { month: 'Nov (Current)', raised: fundingRaised, committed: Math.min(fundingTarget, fundingRaised + 250000) },
-  ];
+  const target = Math.max(Number(fundingTarget) || 0, 0);
+  const raised = Math.max(Number(fundingRaised) || 0, 0);
+  const data = useMemo(() => buildMonthlySeries(target, raised), [target, raised]);
+  const yMax = Math.max(target, raised, 1);
 
   if (!mounted) {
     return (
@@ -36,7 +58,16 @@ export default function FundingChart({ fundingTarget = 1500000, fundingRaised = 
     );
   }
 
-  const formatCurrency = (val) => formatINR(val);
+  if (target === 0 && raised === 0) {
+    return (
+      <div className="h-64 flex flex-col items-center justify-center text-center px-6 gap-1">
+        <p className="text-sm font-semibold text-charcoal">No funding data yet</p>
+        <p className="text-xs text-charcoal-muted">
+          Update your funding target and raised amount in Profile to populate this chart.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full h-72">
@@ -60,13 +91,14 @@ export default function FundingChart({ fundingTarget = 1500000, fundingRaised = 
             tickLine={false}
           />
           <YAxis
-            tickFormatter={formatCurrency}
+            domain={[0, yMax]}
+            tickFormatter={(val) => formatINR(val)}
             tick={{ fontSize: 11, fill: '#636F6B' }}
             axisLine={false}
             tickLine={false}
           />
           <Tooltip
-            formatter={(value) => [formatINR(value, false), 'Amount']}
+            formatter={(value, name) => [formatINR(value, false), name]}
             contentStyle={{
               backgroundColor: '#FFFFFF',
               borderRadius: '12px',
@@ -75,10 +107,18 @@ export default function FundingChart({ fundingTarget = 1500000, fundingRaised = 
               fontSize: '12px',
             }}
           />
+          {target > 0 && (
+            <ReferenceLine
+              y={target}
+              stroke="#C9A96E"
+              strokeDasharray="4 4"
+              label={{ value: `Target ${formatINR(target)}`, fill: '#C9A96E', fontSize: 10, position: 'insideTopRight' }}
+            />
+          )}
           <Area
             type="monotone"
             dataKey="committed"
-            name="Soft Commits"
+            name="Pipeline Soft Commits"
             stroke="#145A46"
             strokeWidth={2}
             strokeDasharray="4 4"
@@ -88,7 +128,7 @@ export default function FundingChart({ fundingTarget = 1500000, fundingRaised = 
           <Area
             type="monotone"
             dataKey="raised"
-            name="Secured Wire Transfers"
+            name="Capital Secured"
             stroke="#19A77A"
             strokeWidth={3}
             fillOpacity={1}

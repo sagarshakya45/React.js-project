@@ -71,19 +71,19 @@ export default function FounderDashboard() {
   }, []);
 
   const startup = data.startup || {
-    startupName: 'Zenith AI',
-    fundingRequired: 1500000,
-    fundingRaised: 950000,
-    currentValuation: 8500000,
+    startupName: data.user?.fullName ? `${data.user.fullName}'s Venture` : 'Your Startup',
+    fundingRequired: 0,
+    fundingRaised: 0,
+    currentValuation: 0,
   };
 
   const totalMeetings = data.meetings.length;
   const acceptedMeetings = data.meetings.filter((m) => m.status === 'Accepted').length;
   const pendingMeetings = data.meetings.filter((m) => m.status === 'Pending').length;
 
-  const target = startup.fundingRequired || 1500000;
-  const raised = startup.fundingRaised || 950000;
-  const progressPercent = Math.round((raised / target) * 100);
+  const target = Number(startup.fundingRequired) || 0;
+  const raised = Number(startup.fundingRaised) || 0;
+  const progressPercent = target > 0 ? Math.min(Math.round((raised / target) * 100), 100) : 0;
 
   if (loading) return <DashboardLayout><LoadingSpinner fullScreen label="Loading your dashboard..." /></DashboardLayout>;
 
@@ -188,7 +188,7 @@ export default function FounderDashboard() {
           <div className="p-4 rounded-2xl bg-ivory border border-sage/60 flex items-center justify-between text-xs">
             <span className="font-semibold text-charcoal">Round Cap / Pre-Money Valuation:</span>
             <span className="font-extrabold text-forest text-sm">
-              {formatINR(startup.currentValuation)}
+              {formatINR(startup.currentValuation || 0)}
             </span>
           </div>
         </Card>

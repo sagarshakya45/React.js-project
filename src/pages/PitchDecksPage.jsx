@@ -21,11 +21,13 @@ import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
+import { savePdfBlob, resolveDeckPdfUrl } from '@/lib/pdfStorage';
 
 export default function PitchDecksPage() {
   const [user, setUser] = useState(null);
   const [decks, setDecks] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [startups, setStartups] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Upload modal state
@@ -53,23 +55,31 @@ export default function PitchDecksPage() {
 
   const loadDecksAndReviews = async () => {
     try {
-      const [meRes, deckRes] = await Promise.all([
+      const [meRes, deckRes, stpRes] = await Promise.all([
         fetch('/api/auth/me'),
         fetch('/api/pitch-decks'),
+        fetch('/api/startups'),
       ]);
 
       const me = meRes.ok ? await meRes.json() : {};
       const deckData = deckRes.ok ? await deckRes.json() : { decks: [] };
+      const stpData = stpRes.ok ? await stpRes.json() : { startups: [] };
 
       setUser(me.user || null);
       setDecks(deckData.decks || []);
+      setStartups(stpData.startups || []);
 
-      // If founder, fetch reviews for their startup
-      if (me.profile?._id) {
+      if (me.user?.role === 'startup' && me.profile?._id) {
         const startupDetailsRes = await fetch(`/api/startups/${me.profile._id}`);
         if (startupDetailsRes.ok) {
           const sData = await startupDetailsRes.json();
           setReviews(sData.reviews || []);
+        }
+      } else {
+        const revRes = await fetch('/api/reviews');
+        if (revRes.ok) {
+          const revData = await revRes.json();
+          setReviews(revData.reviews || []);
         }
       }
     } catch (e) {
@@ -121,7 +131,10 @@ export default function PitchDecksPage() {
     }, 200);
 
     try {
-      // In production, file would be posted to Cloudinary / UploadThing / local storage
+      const storageKey = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      await savePdfBlob(storageKey, file);
+      const resolvedFileUrl = `idb://${storageKey}`;
+
       const res = await fetch('/api/pitch-decks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -129,7 +142,7 @@ export default function PitchDecksPage() {
           title: title || file.name,
           fileName: file.name,
           fileSize: file.size,
-          fileUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+          fileUrl: resolvedFileUrl,
           notes,
         }),
       });
@@ -183,6 +196,59 @@ export default function PitchDecksPage() {
       alert(err.message);
     } finally {
       setSubmittingReview(false);
+    }
+  };
+
+  const trackDeckAction = (deckId, action) => {
+    fetch(`/api/pitch-decks/${deckId}/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    })
+      .then(() => loadDecksAndReviews())
+      .catch(() => {});
+  };
+
+  const handlePreviewDeck = async (deck) => {
+    try {
+      const { url, revoke } = await resolveDeckPdfUrl(deck.fileUrl);
+      if (!url) {
+        alert('No PDF file is attached to this pitch deck.');
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+      if (revoke) {
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+      trackDeckAction(deck._id, 'view');
+    } catch (err) {
+      alert(err.message || 'Unable to preview PDF.');
+    }
+  };
+
+  const handleDownloadDeck = async (deck) => {
+    try {
+      const { url, revoke } = await resolveDeckPdfUrl(deck.fileUrl);
+      if (!url) {
+        alert('No PDF file is attached to this pitch deck.');
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = deck.fileName || `${deck.title || 'pitch-deck'}.pdf`;
+      if (!revoke) {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      if (revoke) {
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
+      trackDeckAction(deck._id, 'download');
+    } catch (err) {
+      alert(err.message || 'Unable to download PDF.');
     }
   };
 
@@ -278,31 +344,32 @@ export default function PitchDecksPage() {
                     </div>
                     <div>
                       <span className="text-[10px] text-charcoal-muted uppercase block">Views</span>
-                      <span className="font-bold text-forest">{deck.viewsCount || 38}</span>
+                      <span className="font-bold text-forest">{deck.viewsCount ?? 0}</span>
                     </div>
                     <div>
                       <span className="text-[10px] text-charcoal-muted uppercase block">Downloads</span>
-                      <span className="font-bold text-emerald-hover">{deck.downloadsCount || 16}</span>
+                      <span className="font-bold text-emerald-hover">{deck.downloadsCount ?? 0}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 pt-2">
-                    <a
-                      href={deck.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <Button
+                      variant="primary"
+                      size="sm"
                       className="flex-1"
+                      onClick={() => handlePreviewDeck(deck)}
                     >
-                      <Button variant="primary" size="sm" className="w-full">
-                        <Eye className="w-3.5 h-3.5 mr-1" />
-                        Preview PDF
-                      </Button>
-                    </a>
-                    <a href={deck.fileUrl} download={deck.fileName}>
-                      <Button variant="secondary" size="sm">
-                        <Download className="w-3.5 h-3.5" />
-                      </Button>
-                    </a>
+                      <Eye className="w-3.5 h-3.5 mr-1" />
+                      Preview PDF
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleDownloadDeck(deck)}
+                      title={`Download ${deck.fileName}`}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </Button>
                   </div>
                 </Card>
               ))}
@@ -484,6 +551,26 @@ export default function PitchDecksPage() {
           subtitle="Scorecard and feedback for startup founder"
         >
           <form onSubmit={handleSubmitReview} className="space-y-4">
+            {startups.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-charcoal mb-1">
+                  Target Startup
+                </label>
+                <select
+                  value={selectedStartupId}
+                  onChange={(e) => setSelectedStartupId(e.target.value)}
+                  className="w-full bg-white border border-sage-dark/60 rounded-xl p-2.5 text-sm text-charcoal"
+                  required
+                >
+                  {startups.map((s) => (
+                    <option key={s._id} value={s._id}>
+                      {s.startupName} ({s.industry})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-charcoal mb-1">
@@ -538,6 +625,23 @@ export default function PitchDecksPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-charcoal mb-1">
+                  Financials (1-5)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="5"
+                  value={reviewForm.financialProjectionsRating}
+                  onChange={(e) =>
+                    setReviewForm({ ...reviewForm, financialProjectionsRating: Number(e.target.value) })
+                  }
+                  className="w-full border border-sage-dark/60 rounded-xl p-2 text-sm"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-charcoal mb-1">
                   Overall Rating (1-5)
                 </label>
                 <input
@@ -551,6 +655,23 @@ export default function PitchDecksPage() {
                   className="w-full border border-sage-dark/60 rounded-xl p-2 text-sm"
                   required
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-charcoal mb-1">
+                  Interest Level
+                </label>
+                <select
+                  value={reviewForm.interestLevel}
+                  onChange={(e) =>
+                    setReviewForm({ ...reviewForm, interestLevel: e.target.value })
+                  }
+                  className="w-full bg-white border border-sage-dark/60 rounded-xl p-2 text-sm text-charcoal"
+                >
+                  <option value="High">High</option>
+                  <option value="Moderate">Moderate</option>
+                  <option value="Low">Low</option>
+                </select>
               </div>
             </div>
 

@@ -70,6 +70,22 @@ const MeetingSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    dealStatus: {
+      type: String,
+      enum: ['Pending', 'Confirmed', 'Not Confirmed'],
+      default: 'Pending',
+    },
+    dealAmount: {
+      type: Number,
+      default: 0,
+    },
+    dealNotes: {
+      type: String,
+      default: '',
+    },
+    dealUpdatedAt: {
+      type: Date,
+    },
   },
   { timestamps: true }
 );

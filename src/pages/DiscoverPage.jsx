@@ -14,6 +14,7 @@ import StartupCard from '@/components/startup/StartupCard';
 import BookingModal from '@/components/meetings/BookingModal';
 import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import { resolveDeckPdfUrl } from '@/lib/pdfStorage';
 
 export default function DiscoverPage() {
   const router = useRouter();
@@ -38,7 +39,8 @@ export default function DiscoverPage() {
   const [selectedInvestorForBooking, setSelectedInvestorForBooking] = useState(null);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
 
-  const isInvestorView = role === 'investor' || role === 'admin';
+  const isAdmin = role === 'admin';
+  const isInvestorView = role === 'investor' || isAdmin;
 
   const loadData = async () => {
     try {
@@ -169,6 +171,81 @@ export default function DiscoverPage() {
     }
   };
 
+  const handleViewStartupDeck = async (startup) => {
+    try {
+      let targetUrl = startup.pitchDeckUrl;
+      let targetDeckId = null;
+
+      // Check latest uploaded deck for this startup
+      const res = await fetch(`/api/pitch-decks?startupId=${startup._id}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.decks && data.decks.length > 0) {
+          targetUrl = data.decks[0].fileUrl;
+          targetDeckId = data.decks[0]._id;
+        }
+      }
+
+      if (!targetUrl) {
+        alert(`No pitch deck PDF has been uploaded for ${startup.startupName} yet.`);
+        return;
+      }
+
+      const { url, revoke } = await resolveDeckPdfUrl(targetUrl);
+      if (!url) {
+        alert('Pitch deck file URL is empty.');
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+      if (revoke) {
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+      if (targetDeckId) {
+        fetch(`/api/pitch-decks/${targetDeckId}/track`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'view' }),
+        }).catch(() => {});
+      }
+    } catch (err) {
+      alert(err.message || 'Unable to open pitch deck PDF.');
+    }
+  };
+
+  const handleAdminToggleVerify = async (startup) => {
+    try {
+      const res = await fetch(`/api/admin/startups/${startup._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isVerified: !startup.isVerified }),
+      });
+      if (res.ok) {
+        setStartups((prev) =>
+          prev.map((s) => (s._id === startup._id ? { ...s, isVerified: !startup.isVerified } : s))
+        );
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleAdminToggleFeature = async (startup) => {
+    try {
+      const res = await fetch(`/api/admin/startups/${startup._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isFeatured: !startup.isFeatured }),
+      });
+      if (res.ok) {
+        setStartups((prev) =>
+          prev.map((s) => (s._id === startup._id ? { ...s, isFeatured: !startup.isFeatured } : s))
+        );
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const filteredInvestors = investors
     .filter((inv) => {
       if (filters.search) {
@@ -265,13 +342,17 @@ export default function DiscoverPage() {
           <div>
             <h1 className="text-2xl font-extrabold text-charcoal tracking-tight flex items-center gap-2">
               <span>
-                {isInvestorView
+                {isAdmin
+                  ? 'Startup Oversight & Compliance Directory'
+                  : isInvestorView
                   ? 'Startup Discovery & Pipeline Screening'
                   : 'Investor Discovery & Weighted Matching'}
               </span>
             </h1>
             <p className="text-xs text-charcoal-muted mt-1">
-              {isInvestorView
+              {isAdmin
+                ? 'Audit registered ventures, inspect uploaded pitch decks, and manage verification or featured status.'
+                : isInvestorView
                 ? 'Browse recently added ventures, filter by sector and stage, and shortlist founders for diligence.'
                 : 'Screen active angel syndicates, institutional general partners, and verified check writers.'}
             </p>
@@ -340,10 +421,14 @@ export default function DiscoverPage() {
               <StartupCard
                 key={startup._id}
                 startup={startup}
-                isFavorite={favorites.includes(startup._id.toString())}
-                onToggleFavorite={(id) => handleToggleFavorite(id, 'startup')}
-                onMessage={(s) => handleOpenMessage(s.userId, s.founderName || s.startupName)}
-                onCompare={() => router.push('/compare')}
+                isAdmin={isAdmin}
+                isFavorite={!isAdmin && favorites.includes(startup._id.toString())}
+                onToggleFavorite={!isAdmin ? (id) => handleToggleFavorite(id, 'startup') : undefined}
+                onMessage={!isAdmin ? (s) => handleOpenMessage(s.userId, s.founderName || s.startupName) : undefined}
+                onCompare={!isAdmin ? () => router.push('/compare') : undefined}
+                onViewDeck={handleViewStartupDeck}
+                onToggleVerify={isAdmin ? handleAdminToggleVerify : undefined}
+                onToggleFeature={isAdmin ? handleAdminToggleFeature : undefined}
               />
             ))}
           </div>

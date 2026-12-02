@@ -46,11 +46,11 @@ export default function Sidebar({ user, isOpen, onClose }) {
 
   const adminLinks = [
     { label: 'Admin Command', href: '/dashboard/admin', icon: LayoutDashboard },
-    { label: 'Discover Startups', href: '/discover', icon: Compass },
-    { label: 'Pitch Review Log', href: '/pitch-decks', icon: FileText },
-    { label: 'All Platform Meetings', href: '/meetings', icon: Calendar },
-    { label: 'Investor Verification', href: '/dashboard/admin#verifications', icon: ShieldCheck },
-    { label: 'Profile Settings', href: '/profile', icon: User },
+    { label: 'Startup Oversight', href: '/discover', icon: Compass },
+    { label: 'Pitch Deck Audit', href: '/pitch-decks', icon: FileText },
+    { label: 'Meetings & Deals', href: '/meetings', icon: Calendar },
+    { label: 'Verification Queue', href: '/dashboard/admin#verifications', icon: ShieldCheck },
+    { label: 'Admin Profile', href: '/profile', icon: User },
   ];
 
   const links = role === 'admin' ? adminLinks : role === 'investor' ? investorLinks : founderLinks;

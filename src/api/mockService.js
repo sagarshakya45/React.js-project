@@ -92,6 +92,9 @@ function normalizeStore(store) {
     startTime: m.startTime || m.meetingTime || '10:00',
     endTime: m.endTime || computeEndTime(m.startTime || m.meetingTime || '10:00', m.duration || m.durationMinutes || 30),
     duration: Number(m.duration || m.durationMinutes) || 30,
+    dealStatus: m.dealStatus || 'Pending',
+    dealAmount: Number(m.dealAmount) || 0,
+    dealNotes: m.dealNotes || '',
   }));
 
   // Heal pitch decks with string fileSize
@@ -247,6 +250,40 @@ export function setupMockApi() {
       if (!currentUser) {
         return jsonResponse({ success: false, user: null }, 401);
       }
+      if (method === 'PATCH' || method === 'PUT') {
+        const userRecord = store.users.find((u) => u._id === currentUser._id) || currentUser;
+        if (body.fullName !== undefined) userRecord.fullName = body.fullName;
+        if (body.phone !== undefined) userRecord.phone = body.phone;
+        if (body.title !== undefined) userRecord.title = body.title;
+        if (body.department !== undefined) userRecord.department = body.department;
+        if (body.location !== undefined) userRecord.location = body.location;
+        if (body.bio !== undefined) userRecord.bio = body.bio;
+        if (body.governanceSettings !== undefined) {
+          userRecord.governanceSettings = {
+            ...(userRecord.governanceSettings || {}),
+            ...body.governanceSettings,
+          };
+        }
+        userRecord.updatedAt = new Date().toISOString();
+        saveClientStore(store);
+        setCurrentUser(userRecord);
+        return jsonResponse({
+          success: true,
+          message: 'Profile updated successfully',
+          user: {
+            ...formatUserResponse(userRecord),
+            title: userRecord.title || 'Platform Administrator',
+            department: userRecord.department || 'Platform Governance & Compliance',
+            location: userRecord.location || 'Bengaluru, India',
+            bio: userRecord.bio || '',
+            governanceSettings: userRecord.governanceSettings || {
+              requireVerificationForPitches: true,
+              notifyOnNewDossiers: true,
+              auditLoggingEnabled: true,
+            },
+          },
+        });
+      }
       let profile = null;
       if (currentUser.role === 'startup') {
         profile = store.startups.find((s) => s.userId === currentUser._id) || null;
@@ -255,7 +292,18 @@ export function setupMockApi() {
       }
       return jsonResponse({
         success: true,
-        user: formatUserResponse(currentUser),
+        user: {
+          ...formatUserResponse(currentUser),
+          title: currentUser.title || (currentUser.role === 'admin' ? 'Platform Administrator' : undefined),
+          department: currentUser.department || (currentUser.role === 'admin' ? 'Platform Governance & Compliance' : undefined),
+          location: currentUser.location || (currentUser.role === 'admin' ? 'Bengaluru, India' : undefined),
+          bio: currentUser.bio || '',
+          governanceSettings: currentUser.governanceSettings || {
+            requireVerificationForPitches: true,
+            notifyOnNewDossiers: true,
+            auditLoggingEnabled: true,
+          },
+        },
         profile,
       });
     }
@@ -758,6 +806,9 @@ export function setupMockApi() {
           status: 'Pending',
           meetingLink: `https://meet.google.com/${meetingRoomId}`,
           rejectionReason: '',
+          dealStatus: 'Pending',
+          dealAmount: 0,
+          dealNotes: '',
           createdAt: new Date().toISOString(),
         };
         store.meetings.unshift(newMeeting);
@@ -796,12 +847,35 @@ export function setupMockApi() {
       if (body.date) meeting.date = body.date;
       if (body.startTime) meeting.startTime = body.startTime;
       if (body.rejectionReason !== undefined) meeting.rejectionReason = body.rejectionReason;
+      if (body.dealStatus !== undefined) {
+        meeting.dealStatus = body.dealStatus;
+        meeting.dealUpdatedAt = new Date().toISOString();
+        if ((body.dealStatus === 'Confirmed' || body.dealStatus === 'Not Confirmed') && meeting.status === 'Accepted') {
+          meeting.status = 'Completed';
+        }
+      }
+      if (body.dealAmount !== undefined) meeting.dealAmount = Number(body.dealAmount) || 0;
+      if (body.dealNotes !== undefined) meeting.dealNotes = body.dealNotes;
       meeting.updatedAt = new Date().toISOString();
 
       const isInvestor = meeting.investorUserId === currentUser._id;
       const notifyTargetUserId = isInvestor ? meeting.founderUserId : meeting.investorUserId;
 
-      if (notifyTargetUserId && body.status) {
+      if (notifyTargetUserId && body.dealStatus && (body.dealStatus === 'Confirmed' || body.dealStatus === 'Not Confirmed')) {
+        store.notifications.unshift({
+          _id: 'notif_' + Date.now(),
+          userId: notifyTargetUserId,
+          title: body.dealStatus === 'Confirmed' ? 'Deal Confirmed!' : 'Post-Meet Deal Update',
+          message:
+            body.dealStatus === 'Confirmed'
+              ? `Great news! Following your Google Meet on ${meeting.date}, the investor marked the deal as Confirmed.`
+              : `Following your Google Meet on ${meeting.date}, the investor marked the deal as Not Confirmed.`,
+          type: body.dealStatus === 'Confirmed' ? 'deal_confirmed' : 'deal_declined',
+          link: '/meetings',
+          isRead: false,
+          createdAt: new Date().toISOString(),
+        });
+      } else if (notifyTargetUserId && body.status) {
         store.notifications.unshift({
           _id: 'notif_' + Date.now(),
           userId: notifyTargetUserId,

@@ -1,14 +1,16 @@
 'use client';
 import React from 'react';
 import Link from 'next/link';
-import { Calendar, Clock, Video, CheckCircle, XCircle, ArrowUpRight } from 'lucide-react';
+import { Calendar, Clock, Video, CheckCircle, XCircle, ArrowUpRight, Handshake } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import { formatINR } from '@/lib/currency';
 
 export default function RecentMeetings({
   meetings = [],
   role = 'startup',
   onUpdateStatus,
+  onUpdateDeal,
 }) {
   const getBadgeVariant = (status) => {
     switch (status) {
@@ -56,11 +58,28 @@ export default function RecentMeetings({
           className="p-4 rounded-2xl bg-white border border-sage/60 hover:border-emerald/40 transition-all shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         >
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-bold text-sm text-charcoal">{meeting.agenda}</span>
               <Badge variant={getBadgeVariant(meeting.status)} size="sm">
                 {meeting.status}
               </Badge>
+              {meeting.dealStatus === 'Confirmed' && (
+                <Badge variant="emerald" size="sm">
+                  <Handshake className="w-3 h-3 mr-1" />
+                  Deal Confirmed{meeting.dealAmount > 0 ? ` (${formatINR(meeting.dealAmount)})` : ''}
+                </Badge>
+              )}
+              {meeting.dealStatus === 'Not Confirmed' && (
+                <Badge variant="red" size="sm">
+                  <XCircle className="w-3 h-3 mr-1" />
+                  Deal Not Confirmed
+                </Badge>
+              )}
+              {meeting.status === 'Completed' && (!meeting.dealStatus || meeting.dealStatus === 'Pending') && (
+                <Badge variant="amber" size="sm">
+                  Deal Pending
+                </Badge>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-charcoal-muted">
@@ -79,10 +98,16 @@ export default function RecentMeetings({
                 "{meeting.description}"
               </p>
             )}
+
+            {meeting.dealNotes && (meeting.dealStatus === 'Confirmed' || meeting.dealStatus === 'Not Confirmed') && (
+              <p className="text-xs text-forest font-medium">
+                Deal Note: {meeting.dealNotes}
+              </p>
+            )}
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {meeting.status === 'Accepted' && meeting.meetingLink && (
               <a
                 href={meeting.meetingLink}
@@ -95,6 +120,32 @@ export default function RecentMeetings({
                 <ArrowUpRight className="w-3 h-3" />
               </a>
             )}
+
+            {role === 'investor' &&
+              onUpdateDeal &&
+              (meeting.status === 'Accepted' ||
+                (meeting.status === 'Completed' && (!meeting.dealStatus || meeting.dealStatus === 'Pending'))) && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="emerald"
+                    onClick={() => onUpdateDeal(meeting, 'Confirmed')}
+                    title="Confirm deal after Google Meet"
+                  >
+                    <Handshake className="w-3.5 h-3.5 mr-1" />
+                    Confirm Deal
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => onUpdateDeal(meeting, 'Not Confirmed')}
+                    title="Mark deal as not confirmed after Google Meet"
+                  >
+                    <XCircle className="w-3.5 h-3.5 mr-1" />
+                    No Deal
+                  </Button>
+                </>
+              )}
 
             {meeting.status === 'Pending' && role === 'investor' && onUpdateStatus && (
               <>

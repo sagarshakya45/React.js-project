@@ -21,6 +21,7 @@ import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
+import { savePdfBlob, resolveDeckPdfUrl } from '@/lib/pdfStorage';
 
 export default function PitchDecksPage() {
   const [user, setUser] = useState(null);
@@ -130,15 +131,9 @@ export default function PitchDecksPage() {
     }, 200);
 
     try {
-      let resolvedFileUrl = 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf';
-      if (file.size <= 1.5 * 1024 * 1024) {
-        resolvedFileUrl = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result || resolvedFileUrl);
-          reader.onerror = () => resolve(resolvedFileUrl);
-          reader.readAsDataURL(file);
-        });
-      }
+      const storageKey = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      await savePdfBlob(storageKey, file);
+      const resolvedFileUrl = `idb://${storageKey}`;
 
       const res = await fetch('/api/pitch-decks', {
         method: 'POST',
@@ -201,6 +196,59 @@ export default function PitchDecksPage() {
       alert(err.message);
     } finally {
       setSubmittingReview(false);
+    }
+  };
+
+  const trackDeckAction = (deckId, action) => {
+    fetch(`/api/pitch-decks/${deckId}/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    })
+      .then(() => loadDecksAndReviews())
+      .catch(() => {});
+  };
+
+  const handlePreviewDeck = async (deck) => {
+    try {
+      const { url, revoke } = await resolveDeckPdfUrl(deck.fileUrl);
+      if (!url) {
+        alert('No PDF file is attached to this pitch deck.');
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+      if (revoke) {
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+      trackDeckAction(deck._id, 'view');
+    } catch (err) {
+      alert(err.message || 'Unable to preview PDF.');
+    }
+  };
+
+  const handleDownloadDeck = async (deck) => {
+    try {
+      const { url, revoke } = await resolveDeckPdfUrl(deck.fileUrl);
+      if (!url) {
+        alert('No PDF file is attached to this pitch deck.');
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = deck.fileName || `${deck.title || 'pitch-deck'}.pdf`;
+      if (!revoke) {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      if (revoke) {
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
+      trackDeckAction(deck._id, 'download');
+    } catch (err) {
+      alert(err.message || 'Unable to download PDF.');
     }
   };
 
@@ -296,48 +344,32 @@ export default function PitchDecksPage() {
                     </div>
                     <div>
                       <span className="text-[10px] text-charcoal-muted uppercase block">Views</span>
-                      <span className="font-bold text-forest">{deck.viewsCount || 38}</span>
+                      <span className="font-bold text-forest">{deck.viewsCount ?? 0}</span>
                     </div>
                     <div>
                       <span className="text-[10px] text-charcoal-muted uppercase block">Downloads</span>
-                      <span className="font-bold text-emerald-hover">{deck.downloadsCount || 16}</span>
+                      <span className="font-bold text-emerald-hover">{deck.downloadsCount ?? 0}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 pt-2">
-                    <a
-                      href={deck.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => {
-                        fetch(`/api/pitch-decks/${deck._id}/track`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ action: 'view' }),
-                        }).then(() => loadDecksAndReviews()).catch(() => {});
-                      }}
+                    <Button
+                      variant="primary"
+                      size="sm"
                       className="flex-1"
+                      onClick={() => handlePreviewDeck(deck)}
                     >
-                      <Button variant="primary" size="sm" className="w-full">
-                        <Eye className="w-3.5 h-3.5 mr-1" />
-                        Preview PDF
-                      </Button>
-                    </a>
-                    <a
-                      href={deck.fileUrl}
-                      download={deck.fileName}
-                      onClick={() => {
-                        fetch(`/api/pitch-decks/${deck._id}/track`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ action: 'download' }),
-                        }).then(() => loadDecksAndReviews()).catch(() => {});
-                      }}
+                      <Eye className="w-3.5 h-3.5 mr-1" />
+                      Preview PDF
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleDownloadDeck(deck)}
+                      title={`Download ${deck.fileName}`}
                     >
-                      <Button variant="secondary" size="sm">
-                        <Download className="w-3.5 h-3.5" />
-                      </Button>
-                    </a>
+                      <Download className="w-3.5 h-3.5" />
+                    </Button>
                   </div>
                 </Card>
               ))}

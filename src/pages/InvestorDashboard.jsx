@@ -22,6 +22,7 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { formatINR } from '@/lib/currency';
+import { resolveDeckPdfUrl } from '@/lib/pdfStorage';
 
 export default function InvestorDashboard() {
   const [data, setData] = useState({
@@ -81,6 +82,32 @@ export default function InvestorDashboard() {
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const handleUpdateDeal = async (meeting, dealStatus) => {
+    try {
+      const res = await fetch(`/api/meetings/${meeting._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'Completed', dealStatus }),
+      });
+      if (res.ok) {
+        loadData();
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleViewDeck = async (deck) => {
+    try {
+      const { url, revoke } = await resolveDeckPdfUrl(deck.fileUrl);
+      if (!url) return;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      if (revoke) setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      alert(e.message || 'Unable to open PDF');
     }
   };
 
@@ -194,6 +221,7 @@ export default function InvestorDashboard() {
             meetings={data.meetings}
             role="investor"
             onUpdateStatus={handleUpdateMeetingStatus}
+            onUpdateDeal={handleUpdateDeal}
           />
         </Card>
       </div>
@@ -229,14 +257,13 @@ export default function InvestorDashboard() {
                   </div>
                 </div>
 
-                <a
-                  href={deck.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => handleViewDeck(deck)}
                   className="px-3 py-1.5 rounded-xl bg-forest text-white text-xs font-semibold hover:bg-forest-light shrink-0"
                 >
                   View PDF
-                </a>
+                </button>
               </div>
             ))}
           </div>

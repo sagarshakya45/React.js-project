@@ -21,6 +21,8 @@ import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import Modal from '@/components/ui/Modal';
+import Input from '@/components/ui/Input';
 
 export default function MeetingsPage() {
   const [user, setUser] = useState(null);
@@ -31,6 +33,14 @@ export default function MeetingsPage() {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [selectedInvestor, setSelectedInvestor] = useState(null);
   const [actionMessage, setActionMessage] = useState('');
+
+  // Post-Google Meet Deal Outcome Modal state
+  const [dealModalOpen, setDealModalOpen] = useState(false);
+  const [dealTargetMeeting, setDealTargetMeeting] = useState(null);
+  const [dealDecision, setDealDecision] = useState('Confirmed');
+  const [dealAmount, setDealAmount] = useState('');
+  const [dealNotes, setDealNotes] = useState('');
+  const [savingDeal, setSavingDeal] = useState(false);
 
   const loadMeetings = async () => {
     try {
@@ -83,8 +93,50 @@ export default function MeetingsPage() {
     }
   };
 
+  const handleOpenDealModal = (meeting, decision) => {
+    setDealTargetMeeting(meeting);
+    setDealDecision(decision);
+    setDealAmount(meeting.dealAmount ? String(meeting.dealAmount) : '');
+    setDealNotes(meeting.dealNotes || '');
+    setDealModalOpen(true);
+  };
+
+  const handleSaveDealOutcome = async (e) => {
+    e.preventDefault();
+    if (!dealTargetMeeting) return;
+    setSavingDeal(true);
+    try {
+      const res = await fetch(`/api/meetings/${dealTargetMeeting._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'Completed',
+          dealStatus: dealDecision,
+          dealAmount: dealDecision === 'Confirmed' ? Number(dealAmount) || 0 : 0,
+          dealNotes,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setActionMessage(
+          dealDecision === 'Confirmed'
+            ? 'Deal marked as Confirmed after Google Meet!'
+            : 'Deal marked as Not Confirmed.'
+        );
+        setTimeout(() => setActionMessage(''), 4000);
+        setDealModalOpen(false);
+        loadMeetings();
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSavingDeal(false);
+    }
+  };
+
   const pendingCount = meetings.filter((m) => m.status === 'Pending').length;
   const acceptedCount = meetings.filter((m) => m.status === 'Accepted').length;
+  const confirmedDealsCount = meetings.filter((m) => m.dealStatus === 'Confirmed').length;
 
   if (loading) return <DashboardLayout><LoadingSpinner fullScreen label="Loading your pitch calendar..." /></DashboardLayout>;
   return (
@@ -152,8 +204,8 @@ export default function MeetingsPage() {
             <span className="text-xl font-extrabold text-amber-600 mt-0.5 block">{pendingCount}</span>
           </div>
           <div className="p-3.5 rounded-2xl bg-white border border-sage/60 text-xs shadow-sm">
-            <span className="text-[10px] text-forest uppercase block">Protocol Security</span>
-            <span className="text-xs font-bold text-forest mt-1.5 block">Anti-Collision Locked</span>
+            <span className="text-[10px] text-forest uppercase block">Deals Confirmed</span>
+            <span className="text-xl font-extrabold text-forest mt-0.5 block">{confirmedDealsCount}</span>
           </div>
         </div>
 
@@ -168,6 +220,7 @@ export default function MeetingsPage() {
                 meetings={meetings}
                 role={user?.role || 'startup'}
                 onUpdateStatus={handleUpdateStatus}
+                onUpdateDeal={handleOpenDealModal}
               />
             </div>
           </div>
@@ -181,6 +234,7 @@ export default function MeetingsPage() {
               meetings={meetings}
               role={user?.role || 'startup'}
               onUpdateStatus={handleUpdateStatus}
+              onUpdateDeal={handleOpenDealModal}
             />
           </Card>
         )}
@@ -195,6 +249,73 @@ export default function MeetingsPage() {
             loadMeetings();
           }}
         />
+
+        {/* Post-Google Meet Deal Outcome Modal */}
+        <Modal
+          isOpen={dealModalOpen}
+          onClose={() => setDealModalOpen(false)}
+          title="Post-Google Meet Deal Confirmation"
+          subtitle={dealTargetMeeting ? `${dealTargetMeeting.agenda} (${dealTargetMeeting.date})` : ''}
+        >
+          <form onSubmit={handleSaveDealOutcome} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setDealDecision('Confirmed')}
+                className={`p-3 rounded-xl border text-xs font-bold transition-all ${
+                  dealDecision === 'Confirmed'
+                    ? 'bg-emerald/15 border-emerald text-emerald-hover'
+                    : 'bg-white border-sage text-charcoal'
+                }`}
+              >
+                Deal Confirmed
+              </button>
+              <button
+                type="button"
+                onClick={() => setDealDecision('Not Confirmed')}
+                className={`p-3 rounded-xl border text-xs font-bold transition-all ${
+                  dealDecision === 'Not Confirmed'
+                    ? 'bg-red-50 border-red-300 text-red-700'
+                    : 'bg-white border-sage text-charcoal'
+                }`}
+              >
+                Deal Not Confirmed
+              </button>
+            </div>
+
+            {dealDecision === 'Confirmed' && (
+              <Input
+                label="Committed Deal Amount (₹ INR, Optional)"
+                type="number"
+                value={dealAmount}
+                onChange={(e) => setDealAmount(e.target.value)}
+                placeholder="e.g. 2500000"
+              />
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-charcoal uppercase tracking-wider mb-1.5">
+                Post-Meet Notes (Optional)
+              </label>
+              <textarea
+                rows={3}
+                className="w-full bg-white border border-sage-dark/60 rounded-xl p-3 text-sm text-charcoal focus:outline-none focus:border-forest"
+                value={dealNotes}
+                onChange={(e) => setDealNotes(e.target.value)}
+                placeholder="Summary of terms, next steps, or reason..."
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setDealModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" isLoading={savingDeal}>
+                Save Deal Status
+              </Button>
+            </div>
+          </form>
+        </Modal>
       </div>
     </DashboardLayout>
   );

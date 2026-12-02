@@ -45,7 +45,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '30mb' }));
 
 // Auth helper
 function getAuthUser(req) {
@@ -236,9 +236,46 @@ app.get('/api/auth/me', async (req, res) => {
         avatar: user.avatar,
         isVerified: user.isVerified,
         status: user.status,
+        title: user.title || (user.role === 'admin' ? 'Platform Administrator' : undefined),
+        department: user.department || (user.role === 'admin' ? 'Platform Governance & Compliance' : undefined),
+        location: user.location || (user.role === 'admin' ? 'Bengaluru, India' : undefined),
+        bio: user.bio || '',
+        governanceSettings: user.governanceSettings || {
+          requireVerificationForPitches: true,
+          notifyOnNewDossiers: true,
+          auditLoggingEnabled: true,
+        },
       },
       profile,
     });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.patch('/api/auth/me', async (req, res) => {
+  try {
+    const authUser = getAuthUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    const user = await findUserById(authUser.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    const store = getStore();
+    const storeUser = store.users.find((u) => u._id.toString() === user._id.toString()) || user;
+    const { fullName, phone, title, department, location, bio, governanceSettings } = req.body;
+    if (fullName !== undefined) storeUser.fullName = fullName;
+    if (phone !== undefined) storeUser.phone = phone;
+    if (title !== undefined) storeUser.title = title;
+    if (department !== undefined) storeUser.department = department;
+    if (location !== undefined) storeUser.location = location;
+    if (bio !== undefined) storeUser.bio = bio;
+    if (governanceSettings !== undefined) {
+      storeUser.governanceSettings = { ...(storeUser.governanceSettings || {}), ...governanceSettings };
+    }
+    res.json({ success: true, message: 'Profile updated successfully', user: storeUser });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -393,6 +430,9 @@ app.post('/api/meetings', async (req, res) => {
       agenda: req.body.agenda,
       description: req.body.description || '',
       meetingLink: `https://meet.google.com/${meetingRoomId}`,
+      dealStatus: 'Pending',
+      dealAmount: 0,
+      dealNotes: '',
     });
     res.json({ success: true, meeting });
   } catch (e) {
@@ -402,7 +442,14 @@ app.post('/api/meetings', async (req, res) => {
 
 app.patch('/api/meetings/:id', async (req, res) => {
   try {
-    const meeting = await updateMeetingStatus(req.params.id, req.body.status, req.body);
+    const updatePayload = { ...req.body };
+    if (updatePayload.dealStatus === 'Confirmed' || updatePayload.dealStatus === 'Not Confirmed') {
+      updatePayload.dealUpdatedAt = new Date().toISOString();
+      if (!updatePayload.status) {
+        updatePayload.status = 'Completed';
+      }
+    }
+    const meeting = await updateMeetingStatus(req.params.id, updatePayload.status, updatePayload);
     res.json({ success: true, meeting });
   } catch (e) {
     res.status(500).json({ success: false, message: e.message });
@@ -541,6 +588,24 @@ app.post('/api/pitch-decks', async (req, res) => {
       startupId: startup?._id || req.body.startupId,
       ...req.body,
     });
+    res.json({ success: true, deck });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/pitch-decks/:id/track', async (req, res) => {
+  try {
+    const store = getStore();
+    const deck = store.pitchDecks.find((d) => d._id.toString() === req.params.id.toString());
+    if (!deck) {
+      return res.status(404).json({ success: false, message: 'Deck not found' });
+    }
+    if (req.body.action === 'download') {
+      deck.downloadsCount = (deck.downloadsCount || 0) + 1;
+    } else {
+      deck.viewsCount = (deck.viewsCount || 0) + 1;
+    }
     res.json({ success: true, deck });
   } catch (e) {
     res.status(500).json({ success: false, message: e.message });

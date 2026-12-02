@@ -1,5 +1,6 @@
 'use client';
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   User,
   Building,
@@ -13,6 +14,9 @@ import {
   Sparkles,
   ShieldCheck,
   TrendingUp,
+  Users,
+  ArrowRight,
+  Lock,
 } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import Card from '@/components/ui/Card';
@@ -24,11 +28,28 @@ import Badge from '@/components/ui/Badge';
 
 export default function ProfilePage() {
   const [user, setUser] = useState(null);
-  const [profileType, setProfileType] = useState('startup'); // 'startup' or 'investor'
+  const [profileType, setProfileType] = useState('startup'); // 'startup' | 'investor' | 'admin'
+  const [adminStats, setAdminStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  // Admin form fields
+  const [adminForm, setAdminForm] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    title: 'Platform Administrator',
+    department: 'Platform Governance & Compliance',
+    location: 'Bengaluru, India',
+    bio: '',
+    governanceSettings: {
+      requireVerificationForPitches: true,
+      notifyOnNewDossiers: true,
+      auditLoggingEnabled: true,
+    },
+  });
 
   // Startup form fields
   const [startupForm, setStartupForm] = useState({
@@ -68,9 +89,32 @@ export default function ProfilePage() {
         if (res.ok) {
           const data = await res.json();
           setUser(data.user);
-          setProfileType(data.user.role === 'investor' ? 'investor' : 'startup');
+          const role = data.user.role;
+          setProfileType(role === 'admin' ? 'admin' : role === 'investor' ? 'investor' : 'startup');
 
-          if (data.profile) {
+          if (role === 'admin') {
+            setAdminForm({
+              fullName: data.user.fullName || 'Platform Admin',
+              email: data.user.email || '',
+              phone: data.user.phone || '',
+              title: data.user.title || 'Platform Administrator',
+              department: data.user.department || 'Platform Governance & Compliance',
+              location: data.user.location || 'Bengaluru, India',
+              bio: data.user.bio || 'Overseeing accredited investor onboarding, founder KYC verification, and institutional deal compliance.',
+              governanceSettings: {
+                requireVerificationForPitches: data.user.governanceSettings?.requireVerificationForPitches ?? true,
+                notifyOnNewDossiers: data.user.governanceSettings?.notifyOnNewDossiers ?? true,
+                auditLoggingEnabled: data.user.governanceSettings?.auditLoggingEnabled ?? true,
+              },
+            });
+            try {
+              const statsRes = await fetch('/api/admin/stats');
+              if (statsRes.ok) {
+                const statsData = await statsRes.json();
+                setAdminStats(statsData.stats || null);
+              }
+            } catch (e) {}
+          } else if (data.profile) {
             if (data.user.role === 'investor') {
               setInvestorForm({
                 fullName: data.profile.fullName || data.user.fullName,
@@ -167,6 +211,42 @@ export default function ProfilePage() {
     }
   };
 
+  const handleAdminSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setMessage('');
+    setError('');
+
+    try {
+      const res = await fetch('/api/auth/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: adminForm.fullName,
+          phone: adminForm.phone,
+          title: adminForm.title,
+          department: adminForm.department,
+          location: adminForm.location,
+          bio: adminForm.bio,
+          governanceSettings: adminForm.governanceSettings,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Failed to update administrator profile');
+      }
+
+      setUser(data.user);
+      setMessage('Administrator profile and governance preferences saved successfully!');
+      setTimeout(() => setMessage(''), 4000);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const industriesList = [
     'AI & Machine Learning',
     'FinTech',
@@ -191,18 +271,24 @@ export default function ProfilePage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-sage/60">
           <div>
             <h1 className="text-2xl font-extrabold text-charcoal tracking-tight">
-              {profileType === 'investor' ? 'Investor Thesis & Profile' : 'Startup Venture Profile'}
+              {profileType === 'admin'
+                ? 'Administrator Profile & Governance'
+                : profileType === 'investor'
+                ? 'Investor Thesis & Profile'
+                : 'Startup Venture Profile'}
             </h1>
             <p className="text-xs text-charcoal-muted mt-1">
-              {profileType === 'investor'
+              {profileType === 'admin'
+                ? 'Manage your compliance officer identity, contact details, and platform governance preferences.'
+                : profileType === 'investor'
                 ? 'Configure your investment ticket range, stage preferences, and sector thesis.'
                 : 'Manage verified business model metrics, valuation caps, and company information.'}
             </p>
           </div>
 
-          <Badge variant="gold" size="lg">
+          <Badge variant={profileType === 'admin' ? 'forest' : 'gold'} size="lg">
             <ShieldCheck className="w-4 h-4 text-gold-dark" />
-            Verified Accreditation
+            {profileType === 'admin' ? 'Platform Super Admin' : 'Verified Accreditation'}
           </Badge>
         </div>
 
@@ -221,7 +307,211 @@ export default function ProfilePage() {
         )}
 
         {/* Profile Content */}
-        {profileType === 'investor' ? (
+        {profileType === 'admin' ? (
+          <div className="space-y-6">
+            {/* Platform Oversight Snapshot */}
+            <Card className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-sage/40">
+                <div>
+                  <h3 className="text-sm font-bold text-charcoal uppercase tracking-wider">
+                    Platform Governance Snapshot
+                  </h3>
+                  <p className="text-xs text-charcoal-muted mt-0.5">
+                    Live administrative overview & quick compliance shortcuts
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link href="/dashboard/admin">
+                    <Button size="sm" variant="primary">
+                      Admin Console
+                      <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                    </Button>
+                  </Link>
+                  <Link href="/dashboard/admin#verifications">
+                    <Button size="sm" variant="secondary">
+                      Verification Queue
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-3.5 rounded-2xl bg-ivory border border-sage/60">
+                  <span className="text-[10px] text-charcoal-muted uppercase block">Registered Users</span>
+                  <span className="text-xl font-extrabold text-charcoal mt-0.5 block">
+                    {adminStats?.totalUsers ?? '—'}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-ivory border border-sage/60">
+                  <span className="text-[10px] text-charcoal-muted uppercase block">Pending KYC / Dossiers</span>
+                  <span className="text-xl font-extrabold text-amber-600 mt-0.5 block">
+                    {adminStats?.pendingVerifications ?? '—'}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-ivory border border-sage/60">
+                  <span className="text-[10px] text-charcoal-muted uppercase block">Startups & Investors</span>
+                  <span className="text-xl font-extrabold text-forest mt-0.5 block">
+                    {adminStats ? `${adminStats.totalStartups} / ${adminStats.totalInvestors}` : '—'}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-ivory border border-sage/60">
+                  <span className="text-[10px] text-charcoal-muted uppercase block">Total Pitch Meetings</span>
+                  <span className="text-xl font-extrabold text-emerald-hover mt-0.5 block">
+                    {adminStats?.totalMeetings ?? '—'}
+                  </span>
+                </div>
+              </div>
+            </Card>
+
+            {/* Admin Identity & Governance Form */}
+            <form onSubmit={handleAdminSave} className="space-y-6">
+              <Card className="space-y-4">
+                <h3 className="text-sm font-bold text-charcoal uppercase tracking-wider pb-2 border-b border-sage/40">
+                  Administrator Identity & Contact Details
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Input
+                    label="Full Name"
+                    value={adminForm.fullName}
+                    onChange={(e) => setAdminForm({ ...adminForm, fullName: e.target.value })}
+                    required
+                  />
+
+                  <Input
+                    label="Official Admin Email"
+                    value={adminForm.email}
+                    disabled
+                  />
+
+                  <Input
+                    label="Contact Phone"
+                    value={adminForm.phone}
+                    onChange={(e) => setAdminForm({ ...adminForm, phone: e.target.value })}
+                    placeholder="+91 98765 43210"
+                  />
+
+                  <Input
+                    label="Administrative Title"
+                    value={adminForm.title}
+                    onChange={(e) => setAdminForm({ ...adminForm, title: e.target.value })}
+                    placeholder="e.g. Platform Administrator"
+                    required
+                  />
+
+                  <Input
+                    label="Department / Division"
+                    value={adminForm.department}
+                    onChange={(e) => setAdminForm({ ...adminForm, department: e.target.value })}
+                    placeholder="e.g. Platform Governance & Compliance"
+                    required
+                  />
+
+                  <Input
+                    label="Office Location"
+                    value={adminForm.location}
+                    onChange={(e) => setAdminForm({ ...adminForm, location: e.target.value })}
+                    placeholder="e.g. Bengaluru, India"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-charcoal uppercase tracking-wider mb-1.5">
+                    Compliance & Governance Responsibilities
+                  </label>
+                  <textarea
+                    rows={3}
+                    className="w-full bg-white border border-sage-dark/60 rounded-xl p-3 text-sm text-charcoal focus:outline-none focus:border-forest focus:ring-2 focus:ring-forest/20"
+                    value={adminForm.bio}
+                    onChange={(e) => setAdminForm({ ...adminForm, bio: e.target.value })}
+                    placeholder="Describe your administrative scope and compliance responsibilities..."
+                  />
+                </div>
+              </Card>
+
+              <Card className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-sage/40">
+                  <Lock className="w-4 h-4 text-forest" />
+                  <h3 className="text-sm font-bold text-charcoal uppercase tracking-wider">
+                    Platform Governance & Security Controls
+                  </h3>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <label className="flex items-center justify-between p-3.5 rounded-2xl bg-ivory border border-sage/60 cursor-pointer">
+                    <div>
+                      <span className="font-bold text-charcoal block">Require KYC Verification Before Pitch Booking</span>
+                      <span className="text-charcoal-muted">Enforce compliance approval before startups can schedule investor meetings.</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={adminForm.governanceSettings.requireVerificationForPitches}
+                      onChange={(e) =>
+                        setAdminForm({
+                          ...adminForm,
+                          governanceSettings: {
+                            ...adminForm.governanceSettings,
+                            requireVerificationForPitches: e.target.checked,
+                          },
+                        })
+                      }
+                      className="w-4 h-4 accent-forest rounded"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between p-3.5 rounded-2xl bg-ivory border border-sage/60 cursor-pointer">
+                    <div>
+                      <span className="font-bold text-charcoal block">Notify on New Accreditation Dossiers</span>
+                      <span className="text-charcoal-muted">Receive immediate alerts when founders or VCs submit verification documents.</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={adminForm.governanceSettings.notifyOnNewDossiers}
+                      onChange={(e) =>
+                        setAdminForm({
+                          ...adminForm,
+                          governanceSettings: {
+                            ...adminForm.governanceSettings,
+                            notifyOnNewDossiers: e.target.checked,
+                          },
+                        })
+                      }
+                      className="w-4 h-4 accent-forest rounded"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between p-3.5 rounded-2xl bg-ivory border border-sage/60 cursor-pointer">
+                    <div>
+                      <span className="font-bold text-charcoal block">Immutable Audit Logging</span>
+                      <span className="text-charcoal-muted">Record all verification approvals, rejections, and deal confirmations.</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={adminForm.governanceSettings.auditLoggingEnabled}
+                      onChange={(e) =>
+                        setAdminForm({
+                          ...adminForm,
+                          governanceSettings: {
+                            ...adminForm.governanceSettings,
+                            auditLoggingEnabled: e.target.checked,
+                          },
+                        })
+                      }
+                      className="w-4 h-4 accent-forest rounded"
+                    />
+                  </label>
+                </div>
+              </Card>
+
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" size="lg" isLoading={saving}>
+                  <Save className="w-4 h-4 mr-1" />
+                  Save Admin Profile
+                </Button>
+              </div>
+            </form>
+          </div>
+        ) : profileType === 'investor' ? (
           /* Investor Form */
           <form onSubmit={handleInvestorSave} className="space-y-6">
             <Card className="space-y-4">

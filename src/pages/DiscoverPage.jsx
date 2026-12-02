@@ -12,6 +12,7 @@ import InvestorCard from '@/components/investor/InvestorCard';
 import InvestorFilters from '@/components/investor/InvestorFilters';
 import StartupCard from '@/components/startup/StartupCard';
 import BookingModal from '@/components/meetings/BookingModal';
+import StartupOversightModal from '@/components/admin/StartupOversightModal';
 import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { resolveDeckPdfUrl } from '@/lib/pdfStorage';
@@ -39,6 +40,12 @@ export default function DiscoverPage() {
   const [selectedInvestorForBooking, setSelectedInvestorForBooking] = useState(null);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
 
+  // Admin oversight modal & filter
+  const [oversightStartup, setOversightStartup] = useState(null);
+  const [oversightModalOpen, setOversightModalOpen] = useState(false);
+  const [adminQuickFilter, setAdminQuickFilter] = useState('all'); // 'all' | 'unverified' | 'verified' | 'featured' | 'hasDeck'
+  const [decksMap, setDecksMap] = useState({});
+
   const isAdmin = role === 'admin';
   const isInvestorView = role === 'investor' || isAdmin;
 
@@ -52,12 +59,22 @@ export default function DiscoverPage() {
       const showStartups = userRole === 'investor' || userRole === 'admin';
 
       if (showStartups) {
-        const [stpRes, favRes] = await Promise.all([
+        const [stpRes, favRes, deckRes] = await Promise.all([
           fetch('/api/startups'),
           fetch('/api/favorites'),
+          fetch('/api/pitch-decks'),
         ]);
         const stpData = stpRes.ok ? await stpRes.json() : { startups: [] };
         const favData = favRes.ok ? await favRes.json() : { favorites: [] };
+        const deckData = deckRes.ok ? await deckRes.json() : { decks: [] };
+
+        const dMap = {};
+        (deckData.decks || []).forEach((d) => {
+          if (d.startupId) {
+            dMap[d.startupId.toString()] = (dMap[d.startupId.toString()] || 0) + 1;
+          }
+        });
+        setDecksMap(dMap);
 
         const sorted = [...(stpData.startups || [])].sort((a, b) => {
           const dateA = new Date(a.createdAt || 0).getTime();
@@ -172,6 +189,11 @@ export default function DiscoverPage() {
   };
 
   const handleViewStartupDeck = async (startup) => {
+    if (isAdmin) {
+      setOversightStartup(startup);
+      setOversightModalOpen(true);
+      return;
+    }
     try {
       let targetUrl = startup.pitchDeckUrl;
       let targetDeckId = null;
@@ -223,6 +245,9 @@ export default function DiscoverPage() {
         setStartups((prev) =>
           prev.map((s) => (s._id === startup._id ? { ...s, isVerified: !startup.isVerified } : s))
         );
+        setOversightStartup((prev) =>
+          prev && prev._id === startup._id ? { ...prev, isVerified: !startup.isVerified } : prev
+        );
       }
     } catch (e) {
       console.error(e);
@@ -239,6 +264,9 @@ export default function DiscoverPage() {
       if (res.ok) {
         setStartups((prev) =>
           prev.map((s) => (s._id === startup._id ? { ...s, isFeatured: !startup.isFeatured } : s))
+        );
+        setOversightStartup((prev) =>
+          prev && prev._id === startup._id ? { ...prev, isFeatured: !startup.isFeatured } : prev
         );
       }
     } catch (e) {
@@ -303,6 +331,12 @@ export default function DiscoverPage() {
       }
       if (filters.location !== 'All') {
         if (!s.location?.toLowerCase().includes(filters.location.toLowerCase())) return false;
+      }
+      if (isAdmin && adminQuickFilter !== 'all') {
+        if (adminQuickFilter === 'unverified' && s.isVerified) return false;
+        if (adminQuickFilter === 'verified' && !s.isVerified) return false;
+        if (adminQuickFilter === 'featured' && !s.isFeatured) return false;
+        if (adminQuickFilter === 'hasDeck' && !s.pitchDeckUrl && !decksMap[s._id?.toString()]) return false;
       }
       return true;
     })
@@ -388,6 +422,67 @@ export default function DiscoverPage() {
           onReset={handleResetFilters}
           mode={isInvestorView ? 'startup' : 'investor'}
         />
+
+        {isAdmin && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-white border border-sage/60 shadow-sm">
+                <span className="text-[10px] text-charcoal-muted uppercase block">Total Startups</span>
+                <span className="text-xl font-extrabold text-charcoal mt-0.5 block">{startups.length}</span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-white border border-sage/60 shadow-sm">
+                <span className="text-[10px] text-emerald-hover uppercase block">Verified</span>
+                <span className="text-xl font-extrabold text-emerald mt-0.5 block">
+                  {startups.filter((s) => s.isVerified).length}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-white border border-sage/60 shadow-sm">
+                <span className="text-[10px] text-amber-700 uppercase block">Needs Verification</span>
+                <span className="text-xl font-extrabold text-amber-600 mt-0.5 block">
+                  {startups.filter((s) => !s.isVerified).length}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-white border border-sage/60 shadow-sm">
+                <span className="text-[10px] text-gold-dark uppercase block">Featured</span>
+                <span className="text-xl font-extrabold text-charcoal mt-0.5 block">
+                  {startups.filter((s) => s.isFeatured).length}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-white border border-sage/60 shadow-sm">
+                <span className="text-[10px] text-forest uppercase block">With Pitch Deck</span>
+                <span className="text-xl font-extrabold text-forest mt-0.5 block">
+                  {startups.filter((s) => s.pitchDeckUrl || decksMap[s._id?.toString()]).length}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { key: 'all', label: 'All Startups' },
+                { key: 'unverified', label: 'Unverified' },
+                { key: 'verified', label: 'Verified' },
+                { key: 'featured', label: 'Featured' },
+                { key: 'hasDeck', label: 'Has Pitch Deck' },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    setAdminQuickFilter(tab.key);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                    adminQuickFilter === tab.key
+                      ? 'bg-forest text-white border-forest shadow-xs'
+                      : 'bg-white text-charcoal border-sage hover:border-emerald'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center justify-between text-xs text-charcoal-muted">
           <span>
@@ -485,6 +580,18 @@ export default function DiscoverPage() {
             onBookingSuccess={() => {
               router.push('/meetings');
             }}
+          />
+        )}
+
+        {isAdmin && (
+          <StartupOversightModal
+            isOpen={oversightModalOpen}
+            onClose={() => setOversightModalOpen(false)}
+            startup={oversightStartup}
+            onToggleVerify={handleAdminToggleVerify}
+            onToggleFeature={handleAdminToggleFeature}
+            onMessageFounder={(s) => handleOpenMessage(s.userId, s.founderName || s.startupName)}
+            onDeckDeleted={loadData}
           />
         )}
       </div>

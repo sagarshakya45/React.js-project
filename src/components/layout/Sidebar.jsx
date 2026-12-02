@@ -49,7 +49,7 @@ export default function Sidebar({ user, isOpen, onClose }) {
     { label: 'Startup Oversight', href: '/discover', icon: Compass },
     { label: 'Pitch Deck Audit', href: '/pitch-decks', icon: FileText },
     { label: 'Meetings & Deals', href: '/meetings', icon: Calendar },
-    { label: 'Verification Queue', href: '/dashboard/admin#verifications', icon: ShieldCheck },
+    { label: 'Verification Queue', href: '/verifications', icon: ShieldCheck },
     { label: 'Admin Profile', href: '/profile', icon: User },
   ];
 

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import StatCard from '@/components/dashboard/StatCard';
 import VerificationTable from '@/components/admin/VerificationTable';
+import StartupOversightModal from '@/components/admin/StartupOversightModal';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
@@ -33,6 +34,8 @@ export default function AdminDashboard() {
   const [meetings, setMeetings] = useState([]);
   const [userSearch, setUserSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
+  const [oversightStartup, setOversightStartup] = useState(null);
+  const [oversightModalOpen, setOversightModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -182,21 +185,9 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleViewStartupDeck = async (startup) => {
-    try {
-      const matchingDeck = decks.find((d) => d.startupId === startup._id);
-      const targetUrl = matchingDeck?.fileUrl || startup.pitchDeckUrl;
-      if (!targetUrl) {
-        alert(`No pitch deck uploaded for ${startup.startupName} yet.`);
-        return;
-      }
-      const { url, revoke } = await resolveDeckPdfUrl(targetUrl);
-      if (!url) return;
-      window.open(url, '_blank', 'noopener,noreferrer');
-      if (revoke) setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (err) {
-      alert(err.message || 'Unable to open pitch deck PDF.');
-    }
+  const handleViewStartupDeck = (startup) => {
+    setOversightStartup(startup);
+    setOversightModalOpen(true);
   };
 
   const filteredUsers = usersList.filter((u) => {
@@ -545,6 +536,20 @@ export default function AdminDashboard() {
           ))}
         </div>
       </Card>
+      <StartupOversightModal
+        isOpen={oversightModalOpen}
+        onClose={() => setOversightModalOpen(false)}
+        startup={oversightStartup}
+        onToggleVerify={(s) => {
+          handleToggleStartupVerify(s);
+          setOversightStartup((prev) => (prev && prev._id === s._id ? { ...prev, isVerified: !s.isVerified } : prev));
+        }}
+        onToggleFeature={(s) => {
+          handleToggleStartupFeature(s);
+          setOversightStartup((prev) => (prev && prev._id === s._id ? { ...prev, isFeatured: !s.isFeatured } : prev));
+        }}
+        onDeckDeleted={loadAdminData}
+      />
     </div>
     </DashboardLayout>
   );

@@ -6,8 +6,11 @@ import {
   Bookmark,
   MessageSquare,
   Columns,
+  ShieldCheck,
+  Star,
 } from 'lucide-react';
 import { formatINR } from '@/lib/currency';
+import { resolveDeckPdfUrl } from '@/lib/pdfStorage';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -21,11 +24,31 @@ export default function StartupCard({
   onToggleFavorite,
   onMessage,
   onCompare,
+  isAdmin = false,
+  onToggleVerify,
+  onToggleFeature,
 }) {
   const fundingTargetFormatted = formatINR(startup.fundingRequired);
   const raisedFormatted = formatINR(startup.fundingRaised || 0);
   const valuationFormatted = formatINR(startup.currentValuation);
   const showInvestorActions = Boolean(onToggleFavorite || onMessage || onCompare);
+
+  const handleDeckClick = async (e) => {
+    e.preventDefault();
+    if (onViewDeck) {
+      onViewDeck(startup);
+      return;
+    }
+    if (!startup.pitchDeckUrl) return;
+    try {
+      const { url, revoke } = await resolveDeckPdfUrl(startup.pitchDeckUrl);
+      if (!url) return;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      if (revoke) setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      alert(err.message || 'Unable to open pitch deck PDF.');
+    }
+  };
 
   return (
     <Card className="flex flex-col justify-between hover:shadow-card-hover border-sage/60 transition-all duration-300 relative group">
@@ -138,7 +161,42 @@ export default function StartupCard({
           {startup.teamSize} team members
         </span>
 
-        {showInvestorActions ? (
+        {isAdmin ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onToggleVerify && (
+              <Button
+                size="sm"
+                variant={startup.isVerified ? 'secondary' : 'emerald'}
+                onClick={() => onToggleVerify(startup)}
+                title={startup.isVerified ? 'Revoke verification' : 'Verify startup'}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 mr-1" />
+                {startup.isVerified ? 'Verified' : 'Verify'}
+              </Button>
+            )}
+            {onToggleFeature && (
+              <Button
+                size="sm"
+                variant={startup.isFeatured ? 'primary' : 'outline'}
+                onClick={() => onToggleFeature(startup)}
+                title={startup.isFeatured ? 'Remove from featured' : 'Feature startup'}
+              >
+                <Star className="w-3.5 h-3.5 mr-1" />
+                {startup.isFeatured ? 'Featured' : 'Feature'}
+              </Button>
+            )}
+            {(startup.pitchDeckUrl || onViewDeck) && (
+              <button
+                type="button"
+                onClick={handleDeckClick}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-forest text-white text-xs font-semibold hover:bg-forest-light"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Deck
+              </button>
+            )}
+          </div>
+        ) : showInvestorActions ? (
           <div className="flex items-center gap-2">
             {onCompare && (
               <Button size="sm" variant="secondary" onClick={onCompare}>
@@ -151,34 +209,26 @@ export default function StartupCard({
               </Button>
             )}
             {(startup.pitchDeckUrl || onViewDeck) && (
-              <a
-                href={startup.pitchDeckUrl || '#'}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  if (onViewDeck) {
-                    e.preventDefault();
-                    onViewDeck(startup);
-                  }
-                }}
+              <button
+                type="button"
+                onClick={handleDeckClick}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-forest text-white text-xs font-semibold hover:bg-forest-light"
               >
                 <FileText className="w-3.5 h-3.5" />
                 Deck
-              </a>
+              </button>
             )}
           </div>
         ) : (
           startup.pitchDeckUrl && (
-            <a
-              href={startup.pitchDeckUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={handleDeckClick}
               className="inline-flex items-center gap-1 text-xs font-bold text-forest hover:text-emerald transition-colors"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Deck (PDF)</span>
-            </a>
+            </button>
           )
         )}
       </div>

@@ -252,6 +252,17 @@ export default function PitchDecksPage() {
     }
   };
 
+  const handleDeleteDeck = async (deck) => {
+    try {
+      const res = await fetch(`/api/pitch-decks/${deck._id}`, { method: 'DELETE' });
+      if (res.ok) {
+        loadDecksAndReviews();
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to remove pitch deck.');
+    }
+  };
+
   if (loading) return <DashboardLayout><LoadingSpinner fullScreen label="Loading pitch decks & diligence..." /></DashboardLayout>;
   return (
     <DashboardLayout>
@@ -370,6 +381,16 @@ export default function PitchDecksPage() {
                     >
                       <Download className="w-3.5 h-3.5" />
                     </Button>
+                    {user?.role === 'admin' && (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => handleDeleteDeck(deck)}
+                        title="Remove pitch deck (Admin Moderation)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </Card>
               ))}

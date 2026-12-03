@@ -691,6 +691,7 @@ app.get('/api/admin/stats', async (req, res) => {
 
     const pendingVerifications = verifications.filter((v) => v.status === 'Pending').length;
     const acceptedMeetings = meetings.filter((m) => m.status === 'Accepted').length;
+    const confirmedDeals = meetings.filter((m) => m.dealStatus === 'Confirmed').length;
 
     res.json({
       success: true,
@@ -700,6 +701,8 @@ app.get('/api/admin/stats', async (req, res) => {
         totalInvestors: investors.length,
         totalMeetings: meetings.length,
         acceptedMeetings,
+        confirmedDeals,
+        totalDecks: store.pitchDecks.length,
         pendingVerifications,
         totalFundingRequired,
         totalFundingRaised,
@@ -742,6 +745,32 @@ app.post('/api/admin/verify', async (req, res) => {
   } catch (e) {
     res.status(500).json({ success: false, message: e.message });
   }
+});
+
+app.patch('/api/admin/users/:id', (req, res) => {
+  const store = getStore();
+  const user = store.users.find((u) => u._id.toString() === req.params.id.toString());
+  if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+  if (req.body.isVerified !== undefined) user.isVerified = Boolean(req.body.isVerified);
+  if (req.body.status !== undefined) user.status = req.body.status;
+  res.json({ success: true, user });
+});
+
+app.patch('/api/admin/startups/:id', (req, res) => {
+  const store = getStore();
+  const stp = store.startups.find((s) => s._id.toString() === req.params.id.toString());
+  if (!stp) return res.status(404).json({ success: false, message: 'Startup not found' });
+  if (req.body.isVerified !== undefined) stp.isVerified = Boolean(req.body.isVerified);
+  if (req.body.isFeatured !== undefined) stp.isFeatured = Boolean(req.body.isFeatured);
+  res.json({ success: true, startup: stp });
+});
+
+app.delete('/api/pitch-decks/:id', (req, res) => {
+  const store = getStore();
+  const idx = store.pitchDecks.findIndex((d) => d._id.toString() === req.params.id.toString());
+  if (idx === -1) return res.status(404).json({ success: false, message: 'Deck not found' });
+  store.pitchDecks.splice(idx, 1);
+  res.json({ success: true, message: 'Pitch deck removed' });
 });
 
 app.post('/api/seed', (req, res) => {

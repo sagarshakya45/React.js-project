@@ -327,7 +327,7 @@ export default function ProfilePage() {
                       <ArrowRight className="w-3.5 h-3.5 ml-1" />
                     </Button>
                   </Link>
-                  <Link href="/dashboard/admin#verifications">
+                  <Link href="/verifications">
                     <Button size="sm" variant="secondary">
                       Verification Queue
                     </Button>

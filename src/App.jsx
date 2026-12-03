@@ -16,6 +16,7 @@ import MeetingsPage from '@/pages/MeetingsPage';
 import MessagesPage from '@/pages/MessagesPage';
 import PitchDecksPage from '@/pages/PitchDecksPage';
 import ProfilePage from '@/pages/ProfilePage';
+import VerificationQueuePage from '@/pages/VerificationQueuePage';
 
 function ScrollHandler() {
   const { pathname, hash } = useLocation();
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="/meetings" element={<MeetingsPage />} />
         <Route path="/messages" element={<MessagesPage />} />
         <Route path="/pitch-decks" element={<PitchDecksPage />} />
+        <Route path="/verifications" element={<VerificationQueuePage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

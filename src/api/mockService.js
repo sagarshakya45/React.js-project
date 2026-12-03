@@ -1262,6 +1262,7 @@ export function setupMockApi() {
       const totalFundingRaised = startups.reduce((acc, s) => acc + (Number(s.fundingRaised) || 0), 0);
       const pendingVerifications = verifications.filter((v) => v.status === 'Pending').length;
       const acceptedMeetings = meetings.filter((m) => m.status === 'Accepted').length;
+      const confirmedDeals = meetings.filter((m) => m.dealStatus === 'Confirmed').length;
 
       return jsonResponse({
         success: true,
@@ -1271,6 +1272,8 @@ export function setupMockApi() {
           totalInvestors: investors.length,
           totalMeetings: meetings.length,
           acceptedMeetings,
+          confirmedDeals,
+          totalDecks: store.pitchDecks.length,
           pendingVerifications,
           totalFundingRequired,
           totalFundingRaised,
@@ -1335,6 +1338,74 @@ export function setupMockApi() {
         saveClientStore(store);
         return jsonResponse({ success: true, verification: v });
       }
+    }
+
+    // ================= /api/admin/users/:id =================
+    if (pathname.startsWith('/api/admin/users/') && method === 'PATCH') {
+      if (!currentUser || currentUser.role !== 'admin') {
+        return jsonResponse({ success: false, message: 'Admin access required' }, 403);
+      }
+      const userId = pathname.replace('/api/admin/users/', '');
+      const targetUser = store.users.find((u) => u._id === userId);
+      if (!targetUser) {
+        return jsonResponse({ success: false, message: 'User not found' }, 404);
+      }
+      if (body.isVerified !== undefined) {
+        targetUser.isVerified = Boolean(body.isVerified);
+        const stp = store.startups.find((s) => s.userId === targetUser._id);
+        if (stp) stp.isVerified = Boolean(body.isVerified);
+        const inv = store.investors.find((i) => i.userId === targetUser._id);
+        if (inv) inv.isVerified = Boolean(body.isVerified);
+      }
+      if (body.status !== undefined && targetUser._id !== currentUser._id) {
+        targetUser.status = body.status;
+      }
+      targetUser.updatedAt = new Date().toISOString();
+      saveClientStore(store);
+      return jsonResponse({ success: true, user: formatUserResponse(targetUser) });
+    }
+
+    // ================= /api/admin/startups/:id =================
+    if (pathname.startsWith('/api/admin/startups/') && method === 'PATCH') {
+      if (!currentUser || currentUser.role !== 'admin') {
+        return jsonResponse({ success: false, message: 'Admin access required' }, 403);
+      }
+      const startupId = pathname.replace('/api/admin/startups/', '');
+      const stp = store.startups.find((s) => s._id === startupId);
+      if (!stp) {
+        return jsonResponse({ success: false, message: 'Startup not found' }, 404);
+      }
+      if (body.isVerified !== undefined) {
+        stp.isVerified = Boolean(body.isVerified);
+        const owner = store.users.find((u) => u._id === stp.userId);
+        if (owner) owner.isVerified = Boolean(body.isVerified);
+      }
+      if (body.isFeatured !== undefined) {
+        stp.isFeatured = Boolean(body.isFeatured);
+      }
+      stp.updatedAt = new Date().toISOString();
+      saveClientStore(store);
+      return jsonResponse({ success: true, startup: stp });
+    }
+
+    // ================= DELETE /api/pitch-decks/:id =================
+    if (pathname.match(/^\/api\/pitch-decks\/[^/]+$/) && method === 'DELETE') {
+      if (!currentUser) {
+        return jsonResponse({ success: false, message: 'Unauthorized' }, 401);
+      }
+      const id = pathname.split('/')[3];
+      const idx = store.pitchDecks.findIndex((d) => d._id === id);
+      if (idx === -1) {
+        return jsonResponse({ success: false, message: 'Pitch deck not found' }, 404);
+      }
+      const deck = store.pitchDecks[idx];
+      const startup = store.startups.find((s) => s._id === deck.startupId);
+      if (currentUser.role !== 'admin' && startup?.userId !== currentUser._id) {
+        return jsonResponse({ success: false, message: 'Forbidden' }, 403);
+      }
+      store.pitchDecks.splice(idx, 1);
+      saveClientStore(store);
+      return jsonResponse({ success: true, message: 'Pitch deck removed' });
     }
 
     // ================= /api/seed =================
